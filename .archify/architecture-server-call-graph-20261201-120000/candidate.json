@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "omp-live-map 서버 호출 구조",
+    "locale": "ko",
+    "output": ".archify/architecture-server-call-graph-20261201-120000/server-call-graph.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/thdrmsqhd/omp-live-map.git",
+      "revision": "14561981bb102c8ffbbbdfb56ad5d0220ed3756e"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "ui", "type": "frontend", "label": "브라우저 UI", "sublabel": "모니터링 벽" },
+    { "id": "disk", "type": "external", "label": "세션 JSONL", "sublabel": "~/.omp 세션 · Claude 프로젝트", "sources": [{ "path": "server.js", "line": 5, "end_line": 7 }] },
+    { "id": "entry", "type": "backend", "label": "server.js", "sublabel": "http.createServer :127.0.0.1", "sources": [{ "path": "server.js", "line": 19, "end_line": 33 }] },
+    { "id": "routes", "type": "backend", "label": "routes.handle", "sublabel": "요청 분기 · 가드", "sources": [{ "path": "server/routes.js", "line": 122, "end_line": 134 }] },
+    { "id": "eng", "type": "backend", "label": "엔지니어링 라우트", "sublabel": "edge/engineering-routes", "sources": [{ "path": "server/edge/engineering-routes.js", "line": 43, "end_line": 186 }] },
+    { "id": "static", "type": "backend", "label": "serveStatic", "sublabel": "UI 정적 파일", "sources": [{ "path": "server/routes.js", "line": 89, "end_line": 112 }] },
+    { "id": "obs", "type": "backend", "label": "observation", "sublabel": "fs.watch + 2초 폴링", "sources": [{ "path": "server/observation.js", "line": 59, "end_line": 119 }] },
+    { "id": "tail", "type": "backend", "label": "tail → ingest", "sublabel": "증분 읽기 · 기록 해석", "sources": [{ "path": "server/tail.js", "line": 36, "end_line": 67 }, { "path": "server/ingest.js", "line": 178, "end_line": 226 }] },
+    { "id": "active", "type": "backend", "label": "active", "sublabel": "liveq 주기 방출", "sources": [{ "path": "server/active.js", "line": 14, "end_line": 36 }] },
+    { "id": "extlive", "type": "backend", "label": "ext-live", "sublabel": "확장 이벤트 읽기", "sources": [{ "path": "server/ext-live.js", "line": 26, "end_line": 35 }, { "path": "server/ext-live.js", "line": 151, "end_line": 155 }] },
+    { "id": "sessions", "type": "backend", "label": "sessions.onFrame", "sublabel": "RPC 세션 프레임", "sources": [{ "path": "server/sessions.js", "line": 33, "end_line": 34 }] },
+    { "id": "live", "type": "backend", "label": "live.handle", "sublabel": "convert · remember", "sources": [{ "path": "server/live.js", "line": 60, "end_line": 104 }] },
+    { "id": "sse", "type": "messagebus", "label": "sse", "sublabel": "pushLive · broadcast", "sources": [{ "path": "server/sse.js", "line": 29, "end_line": 32 }, { "path": "server/sse.js", "line": 39, "end_line": 60 }] },
+    { "id": "activity", "type": "database", "label": "활동 저장소", "sublabel": "activity.record", "sources": [{ "path": "server/sse.js", "line": 13, "end_line": 13 }, { "path": "server/sse.js", "line": 39, "end_line": 39 }] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Node 서버 프로세스", "wraps": ["entry", "routes", "eng", "static", "obs", "tail", "active", "extlive", "sessions", "live", "sse", "activity"] }
+  ],
+  "connections": [
+    { "id": "ui-http", "from": "ui", "to": "entry", "label": "HTTP", "variant": "emphasis" },
+    { "id": "entry-routes", "from": "entry", "to": "routes", "label": "handle(req,res)" },
+    { "id": "routes-eng", "from": "routes", "to": "eng", "label": "엔지니어링 API" },
+    { "id": "routes-static", "from": "routes", "to": "static", "label": "GET 정적" },
+    { "id": "routes-sse", "from": "routes", "to": "sse", "label": "/api/events 구독", "variant": "emphasis" },
+    { "id": "sse-ui", "from": "sse", "to": "ui", "label": "SSE 스냅샷·live", "variant": "emphasis" },
+    { "id": "entry-obs", "from": "entry", "to": "obs", "label": "startObservation", "variant": "dashed" },
+    { "id": "disk-obs", "from": "disk", "to": "obs", "label": "변경 감지" },
+    { "id": "obs-tail", "from": "obs", "to": "tail", "label": "scanSteps/track" },
+    { "id": "obs-active", "from": "obs", "to": "active", "label": "첫 스캔 후 start", "variant": "dashed" },
+    { "id": "obs-extlive", "from": "obs", "to": "extlive", "label": "start", "variant": "dashed" },
+    { "id": "obs-sse", "from": "obs", "to": "sse", "label": "broadcast()" },
+    { "id": "tail-active", "from": "tail", "to": "active", "label": "liveq" },
+    { "id": "active-sse", "from": "active", "to": "sse", "label": "pushLive" },
+    { "id": "extlive-sse", "from": "extlive", "to": "sse", "label": "pushLive" },
+    { "id": "sessions-live", "from": "sessions", "to": "live", "label": "live.handle" },
+    { "id": "live-sse", "from": "live", "to": "sse", "label": "pushLive" },
+    { "id": "sse-activity", "from": "sse", "to": "activity", "label": "record" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "요청 경로", "items": ["server.js가 모든 요청을 routes.handle로 위임", "엔지니어링 prefix · ROUTES · 로컬 파일 · 이미지 · 정적 순서로 분기"] },
+    { "dot": "emerald", "title": "관찰 경로", "items": ["observation이 세션 디렉터리를 감시하고 2초마다 재스캔", "첫 전체 스캔 뒤 active.start, 별도로 ext-live.start"] },
+    { "dot": "violet", "title": "실시간 방송", "items": ["live 이벤트는 모두 sse.pushLive로 모인 뒤 구독자에게 방송", "스냅샷은 observation이 broadcast()로 갱신"] }
+  ]
+}
