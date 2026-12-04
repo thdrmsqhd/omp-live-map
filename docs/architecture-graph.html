@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>omp-live-map 구조 노드 그래프</title>
+<style>
+:root { --bg:#ffffff; --fg:#1f1f1e; --muted:#6b6a64; --line:#8a8980; --panel:#f6f5f1; --border:#d8d6cc; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1b1b19; --fg:#ececea; --muted:#a8a69c; --line:#8f8d84; --panel:#26261f; --border:#3d3c35; } }
+* { box-sizing: border-box; }
+body { margin:0; font-family: system-ui, "Malgun Gothic", sans-serif; background:var(--bg); color:var(--fg); }
+header { padding:14px 20px; border-bottom:1px solid var(--border); display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+header h1 { font-size:18px; font-weight:500; margin:0 16px 0 0; }
+button { font:inherit; font-size:13px; color:var(--fg); background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:6px 12px; cursor:pointer; }
+button[aria-pressed="true"] { border-color:var(--fg); font-weight:500; }
+main { display:grid; grid-template-columns: 1fr 300px; min-height: calc(100vh - 60px); }
+#canvas { overflow:auto; }
+svg { display:block; width:100%; height:auto; }
+#panel { border-left:1px solid var(--border); padding:18px; background:var(--panel); font-size:14px; line-height:1.6; }
+#panel h2 { font-size:16px; font-weight:500; margin:0 0 6px; }
+#panel code { font-family: ui-monospace, Consolas, monospace; font-size:12px; }
+#panel .muted { color:var(--muted); }
+.node rect { stroke-width:0.8; cursor:pointer; }
+.node text { pointer-events:none; }
+.node.dim { opacity:0.2; }
+.edge { fill:none; stroke:var(--line); stroke-width:1.1; marker-end:url(#arrow); }
+.edge.dashed { stroke-dasharray:5 4; }
+.edge.dim { opacity:0.15; }
+.t { font-size:14px; font-weight:500; }
+.ts { font-size:12px; }
+.grp-purple rect { fill:#EEEDFE; stroke:#534AB7; }
+.grp-purple text.t { fill:#3C3489; } .grp-purple text.ts { fill:#534AB7; }
+.grp-teal rect { fill:#E1F5EE; stroke:#0F6E56; }
+.grp-teal text.t { fill:#085041; } .grp-teal text.ts { fill:#0F6E56; }
+.grp-gray rect { fill:#F1EFE8; stroke:#5F5E5A; }
+.grp-gray text.t { fill:#2C2C2A; } .grp-gray text.ts { fill:#5F5E5A; }
+@media (prefers-color-scheme: dark) {
+  .grp-purple rect { fill:#3C3489; stroke:#AFA9EC; } .grp-purple text.t { fill:#EEEDFE; } .grp-purple text.ts { fill:#CECBF6; }
+  .grp-teal rect { fill:#085041; stroke:#5DCAA5; } .grp-teal text.t { fill:#E1F5EE; } .grp-teal text.ts { fill:#9FE1CB; }
+  .grp-gray rect { fill:#444441; stroke:#B4B2A9; } .grp-gray text.t { fill:#F1EFE8; } .grp-gray text.ts { fill:#D3D1C7; }
+}
+@media (max-width: 800px) { main { grid-template-columns: 1fr; } #panel { border-left:none; border-top:1px solid var(--border); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>omp-live-map 구조 노드 그래프</h1>
+  <button data-filter="all" aria-pressed="true">전체</button>
+  <button data-filter="structure" aria-pressed="false">구조</button>
+  <button data-filter="api" aria-pressed="false">API 부트스트랩</button>
+  <button data-filter="web" aria-pressed="false">웹 호출</button>
+  <span class="muted" style="font-size:12px">노드를 클릭하면 상세 설명이 표시됩니다.</span>
+</header>
+<main>
+  <div id="canvas"><svg id="graph" viewBox="0 0 1000 720" role="img" aria-labelledby="gtitle gdesc"><title id="gtitle">omp-live-map 노드 그래프</title><desc id="gdesc">모노레포 구조, API 부트스트랩 흐름, 웹 호출 흐름을 노드와 화살표로 보여준다.</desc><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><g id="edges"></g><g id="nodes"></g></svg></div>
+  <aside id="panel"><h2 id="p-title">노드를 선택하세요</h2><div id="p-sub" class="muted"></div><p id="p-body"></p><p id="p-file" class="muted"></p></aside>
+</main>
+<script>
+const W = 170, H = 58;
+const NODES = [
+  { id:"root", label:"omp-live-map", sub:"pnpm 모노레포", g:"gray", grp:"structure", file:".", body:"루트 워크스페이스. pnpm-workspace.yaml로 apps/*, packages/*를 묶고 tsconfig.base.json을 공유합니다.", x:40, y:40 },
+  { id:"api", label:"apps/api", sub:"NestJS + node:sqlite", g:"purple", grp:"structure", file:"apps/api", body:"NestJS API. SQLite 연결, 마이그레이션, 쓰기 큐, /health 엔드포인트를 가집니다.", x:40, y:170 },
+  { id:"web", label:"apps/web", sub:"React + Vite", g:"purple", grp:"structure", file:"apps/web", body:"React 웹. TanStack Query로 /api/health를 조회하고 Vite 개발 서버가 API로 프록시합니다.", x:40, y:300 },
+  { id:"shared", label:"packages/shared", sub:"타입 계약", g:"gray", grp:"structure", file:"packages/shared/src/index.ts", body:"API 응답 타입(HealthResponse)을 담는 타입 전용 패키지입니다. 런타임 코드가 없습니다.", x:40, y:470 },
+  { id:"main", label:"main.ts bootstrap()", sub:"앱 진입점", g:"teal", grp:"api", file:"apps/api/src/main.ts", body:"loadEnv()로 설정을 읽고 NestFactory.create(AppModule)로 앱을 만든 뒤 listen(port)합니다.", x:280, y:40 },
+  { id:"loadEnv", label:"loadEnv()", sub:"PORT, DATABASE_PATH", g:"teal", grp:"api", file:"apps/api/src/config/env.ts", body:"환경 변수를 검증합니다. PORT가 정수 1~65535가 아니면 에러를 던집니다. DATABASE_PATH 기본값은 data/app.db입니다.", x:500, y:40 },
+  { id:"nf", label:"NestFactory.create()", sub:"AppModule로 앱 생성", g:"teal", grp:"api", file:"apps/api/src/main.ts", body:"AppModule을 루트로 Nest 애플리케이션 인스턴스를 만듭니다.", x:280, y:130 },
+  { id:"app", label:"AppModule", sub:"루트 모듈", g:"purple", grp:"api", file:"apps/api/src/app.module.ts", body:"DatabaseModule, WriteQueueModule을 import하고 HealthController를 등록합니다.", x:280, y:220 },
+  { id:"health", label:"HealthController", sub:"GET /health", g:"purple", grp:"api", file:"apps/api/src/health/health.controller.ts", body:"GET /health에 { status: \"ok\" }를 돌려줍니다. 반환 타입은 @omp/shared의 HealthResponse입니다.", x:500, y:220 },
+  { id:"dbm", label:"DatabaseModule", sub:"@Global, DATABASE 제공", g:"purple", grp:"api", file:"apps/api/src/database/database.module.ts", body:"DATABASE 토큰으로 DB 연결을 만듭니다. 팩토리가 loadEnv() → openDatabase() → runMigrations() 순서로 호출됩니다.", x:280, y:310 },
+  { id:"wqm", label:"WriteQueueModule", sub:"WriteQueue 제공", g:"purple", grp:"api", file:"apps/api/src/database/write-queue.module.ts", body:"WriteQueue provider를 등록하고 내보냅니다.", x:500, y:310 },
+  { id:"wq", label:"WriteQueue", sub:"BEGIN IMMEDIATE 쓰기", g:"teal", grp:"api", file:"apps/api/src/database/write-queue.ts", body:"모든 쓰기를 BEGIN IMMEDIATE 트랜잭션으로 감쌉니다. 실패하면 ROLLBACK합니다. 읽기는 read()로 실행합니다.", x:720, y:310 },
+  { id:"opendb", label:"openDatabase()", sub:"WAL, busy_timeout", g:"teal", grp:"api", file:"apps/api/src/database/database.ts", body:"node:sqlite DatabaseSync를 열고 WAL, busy_timeout=5000, foreign_keys=ON, synchronous=NORMAL을 설정합니다.", x:280, y:410 },
+  { id:"runmig", label:"runMigrations()", sub:"user_version 기반", g:"teal", grp:"api", file:"apps/api/src/database/migrations.ts", body:"PRAGMA user_version보다 큰 마이그레이션을 버전순으로 BEGIN IMMEDIATE 안에서 적용합니다.", x:500, y:410 },
+  { id:"wmain", label:"main.tsx", sub:"createRoot().render()", g:"teal", grp:"web", file:"apps/web/src/main.tsx", body:"QueryClient를 만들고 StrictMode, QueryClientProvider 안에 App을 렌더링합니다.", x:280, y:520 },
+  { id:"qcp", label:"QueryClientProvider", sub:"QueryClient 제공", g:"purple", grp:"web", file:"apps/web/src/main.tsx", body:"TanStack Query 클라이언트를 하위 컴포넌트에 제공합니다.", x:500, y:520 },
+  { id:"wapp", label:"App", sub:"useQuery(['health'])", g:"purple", grp:"web", file:"apps/web/src/App.tsx", body:"health 쿼리로 API 상태를 읽고 연결 상태를 표시합니다.", x:720, y:520 },
+  { id:"fetch", label:"fetchHealth()", sub:"fetch /api/health", g:"teal", grp:"web", file:"apps/web/src/api.ts", body:"/api/health를 호출합니다. 응답이 실패하면 에러를 던지고, 성공하면 HealthResponse로 파싱합니다.", x:720, y:610 },
+  { id:"proxy", label:"Vite 개발 프록시", sub:"/api → localhost:3000", g:"gray", grp:"web", file:"apps/web/vite.config.ts", body:"개발 중 /api 요청을 API 포트 3000으로 전달합니다.", x:500, y:610 }
+];
+const EDGES = [
+  ["root","api"],["root","web"],["root","shared"],
+  ["api","shared",true],["web","shared",true],
+  ["main","loadEnv"],["main","nf"],["nf","app"],["app","health"],["app","dbm"],["app","wqm"],
+  ["dbm","opendb"],["dbm","runmig"],["wqm","wq"],
+  ["wmain","qcp"],["qcp","wapp"],["wapp","fetch"],["fetch","proxy"],["proxy","health"],["fetch","shared",true]
+];
+const GROUPS = { structure:["root","api","web","shared"], api:["main","loadEnv","nf","app","health","dbm","wqm","wq","opendb","runmig"], web:["wmain","qcp","wapp","fetch","proxy"] };
+const byId = Object.fromEntries(NODES.map(n => [n.id, n]));
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+const esc = s => s.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+function anchor(a, b) {
+  const cx = n => n.x + W / 2, cy = n => n.y + H / 2;
+  const dx = cx(b) - cx(a), dy = cy(b) - cy(a);
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0 ? [a.x + W, cy(a), b.x, cy(b)] : [a.x, cy(a), b.x + W, cy(b)];
+  }
+  return dy >= 0 ? [cx(a), a.y + H, cx(b), b.y] : [cx(a), a.y, cx(b), b.y + H];
+}
+function curve([x1, y1, x2, y2]) {
+  const horiz = Math.abs(x2 - x1) >= Math.abs(y2 - y1);
+  const c1 = horiz ? [(x1 + x2) / 2, y1] : [x1, (y1 + y2) / 2];
+  const c2 = horiz ? [(x1 + x2) / 2, y2] : [x2, (y1 + y2) / 2];
+  return `M${x1} ${y1} C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${x2} ${y2}`;
+}
+
+const edgeLayer = document.getElementById("edges");
+const nodeLayer = document.getElementById("nodes");
+const edgeEls = EDGES.map(([s, t, dashed]) => {
+  const p = el("path", { class: "edge" + (dashed ? " dashed" : ""), d: curve(anchor(byId[s], byId[t])) });
+  edgeLayer.appendChild(p);
+  return { s, t, p };
+});
+const nodeEls = NODES.map(n => {
+  const g = el("g", { class: "node grp-" + n.g, tabindex: "0", role: "button", "aria-label": n.label + " - " + n.sub });
+  g.appendChild(el("rect", { x: n.x, y: n.y, width: W, height: H, rx: 8 }));
+  const t = el("text", { class: "t", x: n.x + W / 2, y: n.y + 22, "text-anchor": "middle" });
+  t.textContent = n.label;
+  const s = el("text", { class: "ts", x: n.x + W / 2, y: n.y + 42, "text-anchor": "middle" });
+  s.textContent = n.sub;
+  g.append(t, s);
+  g.addEventListener("click", () => select(n.id));
+  g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(n.id); } });
+  nodeLayer.appendChild(g);
+  return { n, g };
+});
+
+function select(id) {
+  const n = byId[id];
+  document.getElementById("p-title").textContent = n.label;
+  document.getElementById("p-sub").textContent = n.sub;
+  document.getElementById("p-body").textContent = n.body;
+  document.getElementById("p-file").innerHTML = "<code>" + esc(n.file) + "</code>";
+  const related = new Set([id]);
+  EDGES.forEach(([s, t]) => { if (s === id) related.add(t); if (t === id) related.add(s); });
+  nodeEls.forEach(({ n: m, g }) => g.classList.toggle("dim", !related.has(m.id)));
+  edgeEls.forEach(({ s, t, p }) => p.classList.toggle("dim", !(s === id || t === id)));
+}
+
+function filter(name) {
+  const keep = name === "all" ? new Set(NODES.map(n => n.id)) : new Set(GROUPS[name]);
+  nodeEls.forEach(({ n, g }) => g.style.display = keep.has(n.id) ? "" : "none");
+  edgeEls.forEach(({ s, t, p }) => p.style.display = keep.has(s) && keep.has(t) ? "" : "none");
+  document.querySelectorAll("[data-filter]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.filter === name)));
+}
+document.querySelectorAll("[data-filter]").forEach(b => b.addEventListener("click", () => filter(b.dataset.filter)));
+</script>
+</body>
+</html>

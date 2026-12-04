@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>omp-live-map 세션 데이터 모델</title>
+<style>
+:root{--bg:#1c1c1c;--panel:#252525;--card:#2c2c2c;--bd:#3a3a3a;--fg:#e6e6e6;--mut:#a3a3a3;--dim:#767676}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.5 Pretendard,"Malgun Gothic",system-ui,sans-serif}
+header{padding:12px 20px;border-bottom:1px solid #333;display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+h1{font-size:16px;margin:0}h2{font-size:14px;margin:0 0 10px}h3{font-size:14px;margin:0 0 4px}
+.mut{color:var(--mut);font-size:12px}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 5px 0 10px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px}
+#wrap{overflow:auto;padding:12px}
+#erd{display:block;width:100%;min-width:900px;height:auto}
+.tb{cursor:pointer}.tb:focus{outline:none}.tb:focus rect.box,.tb.sel rect.box{stroke:#0d99ff;stroke-width:2}
+.tb text{fill:var(--fg);font-size:11.5px}.tb text.ty{fill:var(--dim);font-size:10.5px}
+.ln{fill:none;stroke:#5a5a5a;stroke-width:1.2}.ln.on{stroke:#0d99ff;stroke-width:2.2}
+.dm{opacity:.28}
+aside{border-left:1px solid #333;background:var(--panel);padding:16px;position:sticky;top:0;max-height:100vh;overflow:auto;align-self:start}
+section{padding:18px 20px;border-top:1px solid #333}
+table{border-collapse:collapse;width:100%;max-width:1200px;font-size:12px}
+th,td{border-bottom:1px solid #333;padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mut)}
+pre{background:#141414;border:1px solid var(--bd);border-radius:8px;padding:12px;overflow:auto;font:12px/1.5 Consolas,monospace;max-height:420px}
+code{font-family:Consolas,monospace}
+button{background:#2f2f2f;border:1px solid #484848;color:var(--fg);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px}
+.chip{display:inline-block;border:1px solid;border-radius:10px;padding:0 7px;font-size:11px;white-space:nowrap}
+.life{width:100%;max-width:900px;height:auto}
+.life rect{fill:var(--card);stroke:#666}.life text{fill:var(--fg);font-size:12px;text-anchor:middle}
+.life text.e{fill:var(--mut);font-size:11px}.life path{fill:none;stroke:#8a8a8a;marker-end:url(#ar)}
+@media(max-width:1100px){main{grid-template-columns:minmax(0,1fr)}aside{position:static;border-left:0;border-top:1px solid #333}}
+</style>
+</head>
+<body>
+<header>
+  <h1>세션 데이터 모델</h1>
+  <span class="mut">기준: <code>docs/session-lifecycle.md</code> · 확정 UI 도메인: <code>docs/domain-crud-graph.html</code> · SQLite</span>
+  <span class="mut lg" id="legend"></span>
+</header>
+
+<main>
+  <div id="wrap"><svg id="erd" role="img" aria-label="ERD"></svg></div>
+  <aside id="side"></aside>
+</main>
+
+<section>
+  <h2>세션 상태 = 마지막 process_run에서 파생 (저장하지 않음)</h2>
+  <svg class="life" viewBox="0 0 900 230" role="img" aria-label="세션 생명주기">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:#8a8a8a;stroke:none;marker-end:none"/></marker></defs>
+    <rect x="30" y="90" width="150" height="44" rx="8"/><text x="105" y="117">실행중</text>
+    <rect x="380" y="10" width="150" height="44" rx="8"/><text x="455" y="37">유휴</text>
+    <rect x="380" y="90" width="150" height="44" rx="8"/><text x="455" y="117">오류</text>
+    <rect x="380" y="170" width="150" height="44" rx="8"/><text x="455" y="197">중단</text>
+    <rect x="700" y="10" width="170" height="44" rx="8"/><text x="785" y="37">분기 세션 (새 ID)</text>
+    <path d="M180 100C260 100 290 32 380 32"/><text class="e" x="255" y="50">success / exit 0</text>
+    <path d="M180 112H380"/><text class="e" x="285" y="106">error_* / exit 1</text>
+    <path d="M180 124C260 124 290 192 380 192"/><text class="e" x="250" y="180">SIGINT·SIGTERM·강제</text>
+    <path d="M380 44C300 62 240 90 180 94"/><text class="e" x="320" y="82">--resume</text>
+    <path d="M530 32H700"/><text class="e" x="615" y="25">--resume --fork-session</text>
+    <text class="e" x="720" y="117">오류·중단도 --resume으로 실행중 복귀</text>
+    <text class="e" x="720" y="150">압축: 같은 ID, compaction 행 추가</text>
+  </svg>
+  <pre id="view"></pre>
+</section>
+
+<section>
+  <h2>UI 동작 → 쓰기 → CLI</h2>
+  <table><thead><tr><th>UI 동작</th><th>DB 쓰기</th><th>claude 대응</th></tr></thead><tbody id="act"></tbody></table>
+</section>
+
+<section>
+  <h2>설계 결정</h2>
+  <p class="mut">확정: 워크플로우는 여러 세션이 재사용하는 정의 (세션은 워크플로우 버전 1개). 단계 편집은 새 버전 생성, 세션은 생성 시점 버전에 고정. 메시지 본문은 DB에 저장하지 않음 (jsonl 보존 만료 후에는 과거 대화 조회 불가). 산출물 슬롯은 이번 모델에서 제외. 세션당 동시 process_run 금지 (one_live_process_run), 병렬 작업은 분기.</p>
+  <p class="mut">남은 결정 없음.</p>
+</section>
+
+<section>
+  <h2>DDL <button id="copy">복사</button></h2>
+  <pre id="ddl"></pre>
+</section>
+
+<script>
+const GR={cfg:["설정","#fb923c"],core:["세션·실행","#a78bfa"],wf:["워크플로우 진행","#2dd4bf"],obs:["관찰 (CLI에서 수집)","#60a5fa"],ctl:["개입·기록","#f472b6"]};
+const PK=["id","TEXT PRIMARY KEY"];
+const TS=n=>[n,"TEXT NOT NULL DEFAULT (datetime('now'))"];
+const FK=(n,t,nul,extra="")=>[n,"TEXT "+(nul?"":"NOT NULL ")+"REFERENCES "+t+"(id)"+extra,"",t];
+const C=" ON DELETE CASCADE";
+/* [name, group, column, 설명, 근거, columns[], tableConstraints[]] — 생성 순서 = 배열 순서 */
+const T=[
+["harness","cfg",0,"하네스. 프로필과 1:1.","도메인 그래프",[PK,["name","TEXT NOT NULL"],["config","TEXT NOT NULL DEFAULT '{}'","JSON"]]],
+["agent_profile","cfg",0,"에이전트 프로필. 하네스 1:1, 워크플로우 N.","도메인 그래프",[PK,FK("harness_id","harness",false," UNIQUE"),["name","TEXT NOT NULL"],["default_options","TEXT NOT NULL DEFAULT '{}'","JSON: model, tools 등"]]],
+["workflow","cfg",0,"워크플로우 정의. 여러 세션이 재사용하며, 세션별 진행은 step_state에 둔다 (확정). 편집 이력은 workflow_version.","도메인 그래프, 사용자 확정",[PK,FK("profile_id","agent_profile"),["name","TEXT NOT NULL"]]],
+["workflow_version","cfg",0,"워크플로우 버전. 단계를 편집하면 새 버전을 만들고 기존 버전은 고치지 않는다 (확정).","사용자 확정",[PK,FK("workflow_id","workflow",false,C),["version","INTEGER NOT NULL"],TS("created_at")],["UNIQUE(workflow_id, version)"]],
+["step","cfg",0,"버전에 속한 단계. 승인 게이트 여부 포함.","도메인 그래프",[PK,FK("version_id","workflow_version",false,C),["position","INTEGER NOT NULL"],["name","TEXT NOT NULL"],["is_gate","INTEGER NOT NULL DEFAULT 0"]],["UNIQUE(version_id, position)"]],
+["session","core",1,"Claude 세션. 프로세스와 별개이며 process_run이 여러 번 붙는다. id는 claude session_id(대화 계보 식별자, 컨텍스트 스냅샷 ID 아님).","lifecycle: 핵심, 분기, 비저장",[["id","TEXT PRIMARY KEY","claude session_id (--session-id)"],FK("workflow_version_id","workflow_version"),["cwd","TEXT NOT NULL"],["forked_from_id","TEXT REFERENCES session(id)","--fork-session 원본","session"],["forked_at_uuid","TEXT","resume_session_at 지점"],["persisted","INTEGER NOT NULL DEFAULT 1","0이면 재개 불가"],["launch_options","TEXT NOT NULL DEFAULT '{}'","재개 때 다시 넘길 플래그(JSON)"],TS("created_at"),["archived_at","TEXT"],["transcript_deleted_at","TEXT","보존 만료·수동 삭제"]]],
+["process_run","core",2,"claude -p 프로세스 하나.","lifecycle: 실행(process_run), 상한, 중단",[PK,FK("session_id","session",false,C),["kind","TEXT NOT NULL CHECK(kind IN ('create','resume','fork'))"],["options","TEXT NOT NULL","이번 실행에 실제로 넘긴 플래그"],["pid","INTEGER"],TS("started_at"),["ended_at","TEXT"],["exit_code","INTEGER"],["result_subtype","TEXT","success, error_*, 없으면 NULL"],["cost_usd","REAL"]]],
+["step_state","wf",1,"세션별 단계 진행 상태. 앱이 관리.","lifecycle: 단계 게이트는 앱이 구현",[FK("session_id","session",false,C),FK("step_id","step"),["status","TEXT NOT NULL CHECK(status IN ('pending','running','approval','done','failed','stopped'))"],["attempt","INTEGER NOT NULL DEFAULT 1"],["process_run_id","TEXT REFERENCES process_run(id)","","process_run"],TS("updated_at")],["PRIMARY KEY(session_id, step_id, attempt)"]],
+["approval","wf",1,"승인 요청. 단계 게이트와 도구 권한을 구분.","lifecycle: 승인/거부, 권한",[PK,FK("session_id","session",false,C),FK("step_id","step",true),FK("process_run_id","process_run",true),["kind","TEXT NOT NULL CHECK(kind IN ('gate','tool'))"],["request","TEXT","JSON: 도구명·입력"],["decision","TEXT CHECK(decision IN ('approved','rejected'))","NULL = 대기"],TS("requested_at"),["decided_at","TEXT"]]],
+["subagent","obs",3,"서브에이전트. 별도 컨텍스트, 별도 agent_id.","공식문서 sub-agents, hooks",[["id","TEXT PRIMARY KEY","agent_id"],FK("session_id","session",false,C),FK("process_run_id","process_run"),["agent_type","TEXT"],["status","TEXT NOT NULL"],["transcript_path","TEXT"]]],
+["background_job","obs",3,"백그라운드 작업. 있으면 process_run 프로세스가 유지된다.","lifecycle: 백그라운드",[PK,FK("session_id","session",false,C),FK("process_run_id","process_run"),["command","TEXT NOT NULL"],["status","TEXT NOT NULL"],["output_ref","TEXT"]]],
+["compaction","obs",2,"압축 1회. 세션 ID는 유지된다.","lifecycle: 컨텍스트 압축 [실측]",[PK,FK("session_id","session",false,C),FK("process_run_id","process_run",true),["boundary_uuid","TEXT","compact_boundary uuid"],["trigger","TEXT NOT NULL CHECK(\"trigger\" IN ('manual','auto'))"],["pre_tokens","INTEGER"],["post_tokens","INTEGER"],["summary","TEXT","PostCompact compact_summary"],TS("created_at")]],
+["command","ctl",2,"사용자 개입. 실행 중이면 stdin, 종료 후면 새 process_run.","lifecycle: 지시, 재시도",[PK,FK("session_id","session",false,C),FK("subagent_id","subagent",true),FK("job_id","background_job",true),FK("process_run_id","process_run",true),["kind","TEXT NOT NULL CHECK(kind IN ('instruct','interrupt','retry','restart','compact','fork'))"],["body","TEXT"],["delivery","TEXT CHECK(delivery IN ('stdin','new_run','signal'))"],TS("created_at"),["delivered_at","TEXT"]]],
+["event_log","ctl",2,"append-only 이벤트 로그.","도메인 그래프",[["seq","INTEGER PRIMARY KEY AUTOINCREMENT"],FK("session_id","session",false,C),FK("process_run_id","process_run",true),FK("step_id","step",true),["source","TEXT NOT NULL","system / user / hook"],["body","TEXT NOT NULL"],TS("at")]]
+];
+const VIEW=`CREATE VIEW session_status AS
+SELECT s.id AS session_id,
+  CASE
+    WHEN r.id IS NULL THEN 'new'
+    WHEN r.ended_at IS NULL THEN 'running'
+    WHEN r.result_subtype = 'success' THEN 'idle'
+    WHEN r.result_subtype LIKE 'error%' THEN 'error'
+    ELSE 'interrupted'
+  END AS status
+FROM session s
+LEFT JOIN process_run r ON r.id = (SELECT id FROM process_run WHERE session_id = s.id ORDER BY started_at DESC, rowid DESC LIMIT 1);`;
+const q=n=>n==="trigger"?'"trigger"':n;
+const ddl=T.map(t=>"CREATE TABLE "+t[0]+" (\n  "+[...t[5].map(c=>q(c[0])+" "+c[1]),...(t[6]||[])].join(",\n  ")+"\n);").join("\n\n")
+ +"\n\nCREATE INDEX process_run_session ON process_run(session_id, started_at);\nCREATE UNIQUE INDEX one_live_process_run ON process_run(session_id) WHERE ended_at IS NULL;\n\n"+VIEW;
+
+const ACT=[
+["세션 생성","session + process_run(create)","claude -p --session-id <uuid>"],
+["세션 조회","session_status (본문 저장 안 함)","실시간: stream-json 중계 · 과거: SDK get_session_messages() 등 [앱 방식 미실측]"],
+["지시 (실행 중)","command(stdin)","--input-format stream-json"],
+["지시 (종료 후)","command(new_run) + process_run(resume)","--resume <id> + launch_options"],
+["워크플로우 단계 편집","workflow_version(version+1) + step 복제·수정","앱 전용 · 진행 중 세션은 기존 버전 유지"],
+["지금 재시도","command(retry) + process_run + step_state(attempt+1)","--resume"],
+["중단","command(signal), process_run.ended_at","SIGINT / SIGTERM"],
+["일시정지","별도 상태 없음 → 중단 후 재개","일시정지 기능 [미확인]"],
+["승인 / 거부","approval.decision","도구: --permission-prompt-tool · 게이트: 앱"],
+["여기서 분기","새 session(forked_from_id) + process_run(fork)","--resume --fork-session"],
+["압축","command(compact) → compaction","/compact, PostCompact hook"],
+["보관 / 삭제","session.archived_at / transcript_deleted_at","세션 하나만 삭제하는 방법 [미확인]"]
+];
+
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+$("ddl").textContent=ddl;$("view").textContent=VIEW;
+$("act").innerHTML=ACT.map(r=>"<tr>"+r.map(c=>"<td>"+esc(c)+"</td>").join("")+"</tr>").join("");
+$("legend").innerHTML=Object.values(GR).map(g=>'<i style="background:'+g[1]+'"></i>'+g[0]).join("");
+$("copy").onclick=()=>navigator.clipboard.writeText(ddl).then(()=>$("copy").textContent="복사됨");
+
+const W=230,RH=17,HH=28,GX=80,pos={},ys=[16,16,16,16];
+T.forEach(t=>{const[n,,col,,,cols]=t;const h=HH+cols.length*RH+8;pos[n]={x:16+col*(W+GX),y:ys[col],h,col};ys[col]+=h+22});
+const edges=[];
+T.forEach(t=>t[5].forEach((c,i)=>{if(c[3])edges.push({a:t[0],b:c[3],i,col:c[0]})}));
+function path(e){
+  const A=pos[e.a],B=pos[e.b],y1=A.y+HH+e.i*RH+9,y2=B.y+14;
+  if(e.a===e.b)return`M${A.x+W} ${y1}C${A.x+W+45} ${y1} ${A.x+W+45} ${y2} ${A.x+W} ${y2}`;
+  if(A.col===B.col){const s=A.col?-1:1,x=s>0?A.x+W:A.x;return`M${x} ${y1}C${x+s*42} ${y1} ${x+s*42} ${y2} ${x} ${y2}`}
+  const r=B.x>A.x,x1=r?A.x+W:A.x,x2=r?B.x:B.x+W,k=(x2-x1)/2;
+  return`M${x1} ${y1}C${x1+k} ${y1} ${x2-k} ${y2} ${x2} ${y2}`;
+}
+const svg=$("erd");
+svg.setAttribute("viewBox",`0 0 ${16*2+4*W+3*GX} ${Math.max(...ys)}`);
+svg.innerHTML=edges.map((e,k)=>`<path class="ln" data-k="${k}" d="${path(e)}"/>`).join("")+
+T.map(([n,g,,,,cols])=>{const p=pos[n],c=GR[g][1];
+ return`<g class="tb" tabindex="0" role="button" aria-label="${n} 테이블" data-n="${n}"><rect class="box" x="${p.x}" y="${p.y}" width="${W}" height="${p.h}" rx="8" fill="#2c2c2c" stroke="${c}"/><rect x="${p.x+1}" y="${p.y+1}" width="${W-2}" height="${HH-4}" rx="7" fill="${c}" opacity=".22"/><text x="${p.x+10}" y="${p.y+18}" style="font-weight:700;font-size:13px">${n}</text>`+
+ cols.map((col,i)=>{const y=p.y+HH+i*RH+13,mark=col[1].includes("PRIMARY")?"PK ":col[3]?"FK ":"";return`<text x="${p.x+10}" y="${y}">${mark}${col[0]}</text><text class="ty" x="${p.x+W-10}" y="${y}" text-anchor="end">${col[1].split(" ")[0]}</text>`}).join("")+"</g>"}).join("");
+function select(n){
+  const t=T.find(x=>x[0]===n),rel=new Set([n]);
+  edges.forEach((e,k)=>{const on=e.a===n||e.b===n;if(on){rel.add(e.a);rel.add(e.b)}const l=svg.querySelector(`[data-k="${k}"]`);l.classList.toggle("on",on);l.classList.toggle("dm",!on)});
+  svg.querySelectorAll(".tb").forEach(g=>{g.classList.toggle("dm",!rel.has(g.dataset.n));g.classList.toggle("sel",g.dataset.n===n)});
+  const refs=edges.filter(e=>e.b===n).map(e=>e.a+"."+e.col);
+  $("side").innerHTML=`<h3>${n}</h3><span class="chip" style="color:${GR[t[1]][1]}">${GR[t[1]][0]}</span><p>${esc(t[3])}</p><p class="mut">근거: ${esc(t[4])}</p><table><tr><th>컬럼</th><th>정의 · 비고</th></tr>`+
+  t[5].map(c=>`<tr><td><code>${c[0]}</code></td><td><code>${esc(c[1])}</code>${c[2]?'<div class="mut">'+esc(c[2])+"</div>":""}</td></tr>`).join("")+"</table>"+
+  (t[6]?'<p class="mut">'+t[6].map(esc).join("<br>")+"</p>":"")+(refs.length?'<p class="mut">참조하는 곳: '+refs.join(", ")+"</p>":"");
+}
+svg.querySelectorAll(".tb").forEach(g=>{g.onclick=()=>select(g.dataset.n);g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(g.dataset.n)}}});
+select("session");
+</script>
+</body>
+</html>

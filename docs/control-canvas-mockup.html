@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>omp-live-map 관제 캔버스 목업</title>
+<style>
+:root{--bg:#1c1c1c;--dot:#333;--bar:#2b2b2b;--panel:#272727;--node:#343434;--nh:#2a2a2a;--ln:#151515;--bd:#454545;--fg:#e6e6e6;--mut:#a3a3a3;--dim:#767676;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24;--accent:#0d99ff;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--fg);font:12px/1.4 Inter,Pretendard,system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+
+#top{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--bar);border-bottom:1px solid #111;white-space:nowrap;position:relative;z-index:5}
+.brand{font-weight:700;font-size:13px}
+.brand small{font-weight:400;font-size:12px;color:var(--mut);margin-left:8px}
+.kpis{flex:1;min-width:0;display:flex;gap:6px;overflow:hidden;margin-left:8px}
+.chip{flex:none;padding:2px 9px;border-radius:999px;background:#383838;color:var(--mut);font-size:11px;border:0}
+.chip b{color:var(--fg);font-weight:600;margin-left:5px}
+.alert{font-weight:700;color:#141414}
+.alert.fail{background:var(--bad)}
+.alert.warn{background:var(--warn);animation:blink 1.2s ease-in-out infinite}
+.stepv{color:var(--dim);font-size:11px}
+.avs{display:flex;padding-left:6px}
+.avs button{position:relative;width:26px;height:26px;margin-left:-6px;padding:0;border-radius:50%;border:2px solid var(--bar);background:var(--c);color:#141414;font-weight:700;font-size:11px}
+.avs button.follow{box-shadow:0 0 0 2px var(--c);z-index:1}
+.btn{height:28px;padding:0 11px;border-radius:6px;border:1px solid #4d4d4d;background:#3a3a3a;font-size:12px}
+.btn:hover{background:#444}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;min-width:78px}
+
+#vp{position:relative;flex:1;min-height:0;overflow:hidden;cursor:grab;background-image:radial-gradient(circle,var(--dot) 1px,transparent 1.3px);touch-action:none}
+#vp.panning{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#links{position:absolute;left:0;top:0;width:10px;height:10px;overflow:visible;pointer-events:none}
+.link{fill:none;stroke-width:2;opacity:.5;stroke-linecap:round}
+.link.passed{opacity:.9}
+.link.live{opacity:1;stroke-width:2.6;stroke-dasharray:8 6;animation:dash .7s linear infinite}
+.link.hi{opacity:1;stroke-width:3.2}
+.hang{fill:none;stroke-width:2.4;stroke-linecap:round}
+.hook{stroke:var(--bg);stroke-width:2}
+.fork{fill:none;stroke:#6e6e6e;stroke-width:1.6;stroke-linecap:round}
+
+.frame{position:absolute;border:1px solid #3b3b3b;border-radius:12px;background:rgba(255,255,255,.028)}
+.fh{height:32px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid #303030;border-radius:12px 12px 0 0;background:rgba(255,255,255,.035);box-shadow:inset 0 2px 0 var(--c);cursor:move;font-size:12.5px;user-select:none}
+.fname{font-weight:700}
+.fwf{margin-left:8px;padding-left:10px;border-left:1px solid #444;color:var(--dim);font-size:10.5px}
+.fwn{font-weight:600;color:#d4d4d4}
+.fprog{color:var(--mut);font-size:11px}
+.fbar{width:96px;height:4px;border-radius:2px;background:#161616;overflow:hidden}
+.fbar i{display:block;height:100%;width:0;background:var(--ok);transition:width .5s}
+.fst{margin-left:auto}
+.fst.run{color:#fff}
+.fst.ok{background:rgba(74,222,128,.16);color:var(--ok)}
+.fst.bad{background:rgba(248,113,113,.2);color:var(--bad)}
+.fst.warn{background:rgba(251,191,36,.18);color:var(--warn)}
+
+.node{position:absolute;z-index:2;width:176px;height:82px;background:var(--node);border:1px solid var(--ln);border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.45);cursor:move;user-select:none}
+.nh{height:28px;display:flex;align-items:center;gap:7px;padding:0 9px;background:var(--nh);border-bottom:1px solid var(--ln);border-radius:7px 7px 0 0;font-weight:600;font-size:12.5px;color:#e0e0e0}
+.nh .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kind{margin-left:auto;flex:none;font-weight:400;font-size:10.5px;color:var(--dim)}
+.sd{flex:none;width:8px;height:8px;border-radius:50%;background:#666}
+.slots{padding-top:4px}
+.sr{position:relative;height:20px;display:flex;justify-content:space-between;align-items:center;padding:0 11px;font-size:11px;color:var(--mut)}
+.sl{position:absolute;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;border:2px solid #202020}
+.sl.in{left:-6px}
+.sl.out{right:-6px}
+.ns{height:24px;display:flex;align-items:center;gap:6px;padding:0 9px;font-size:11px;color:var(--mut);white-space:nowrap}
+.acts{margin-left:auto;display:flex;gap:4px}
+.acts button{height:18px;padding:0 8px;border-radius:4px;border:0;font-size:10.5px;font-weight:700;background:var(--warn);color:#141414}
+.acts button+button{background:#4c4c4c;color:var(--fg)}
+.pg{position:absolute;left:0;right:0;bottom:0;height:3px;background:#1f1f1f;border-radius:0 0 7px 7px;overflow:hidden}
+.pg i{display:block;height:100%;width:0;background:var(--own,#888);transition:width .7s ease}
+.st-queued .nh{color:#b0b0b0}
+.st-running .sd{background:#fff;animation:blink 1.1s ease-in-out infinite}
+.st-running.held .sd{background:var(--warn);animation:none}
+.st-done .sd{background:var(--ok)}
+.st-done .pg i{background:var(--ok)}
+.st-failed{border-color:var(--bad)}
+.st-failed .nh{background:#4b2727}
+.st-failed .sd,.st-failed .pg i{background:var(--bad)}
+.st-failed .stx{color:#fca5a5}
+.st-approval{border-color:var(--warn);animation:glow 1.5s ease-in-out infinite}
+.st-approval .nh{background:#4a3c1a}
+.st-approval .sd{background:var(--warn)}
+.st-approval .stx{color:#fcd34d}
+.owned{box-shadow:0 0 0 2px var(--own),0 4px 12px rgba(0,0,0,.45)}
+.own-tag{display:none;position:absolute;z-index:1;left:-2px;top:-19px;height:17px;line-height:17px;padding:0 7px;border-radius:4px 4px 4px 0;background:var(--own);color:#141414;font-size:10px;font-weight:700;white-space:nowrap}
+.owned .own-tag{display:block}
+.sel{outline:1.5px solid #fff;outline-offset:2px}
+.nudge{animation:nudge .45s ease-in-out 3}
+
+/* 세션 카드: 캔버스에서는 요약만 보이고, 누르면 오른쪽 개입 패널이 열린다 */
+.sess{position:absolute;z-index:3;width:300px;height:204px;display:flex;flex-direction:column;overflow:hidden;background:var(--panel);border:1px solid var(--c);border-radius:10px;box-shadow:0 8px 20px rgba(0,0,0,.5);cursor:pointer}
+.sess:hover{box-shadow:0 0 0 1px var(--c),0 8px 20px rgba(0,0,0,.5)}
+.sh{height:32px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #1b1b1b;box-shadow:inset 0 2px 0 var(--c);user-select:none}
+.sh b{font-size:12.5px}
+.av{width:20px;height:20px;flex:none;padding:0;border:0;border-radius:50%;background:var(--c);color:#141414;font-size:11px;font-weight:700}
+.pill{margin-left:auto;flex:none;padding:1px 8px;border-radius:999px;background:#3a3a3a;color:var(--mut);font-size:10.5px;font-weight:700;white-space:nowrap}
+.pill.run{background:var(--c);color:#141414}
+.pill.ok{background:rgba(74,222,128,.18);color:var(--ok)}
+.pill.warn{background:var(--warn);color:#141414}
+.pill.bad{background:var(--bad);color:#141414}
+.pill.hold{background:transparent;box-shadow:inset 0 0 0 1px var(--warn);color:var(--warn)}
+.sm{height:20px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #1b1b1b;font-size:10.5px;color:var(--mut);white-space:nowrap}
+.loc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ctx{width:36px;height:4px;flex:none;border-radius:2px;background:#161616;overflow:hidden}
+.ctx i{display:block;height:100%;background:var(--c);transition:width .4s}
+.msgs{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:8px 10px;scrollbar-width:thin;scrollbar-color:#4a4a4a transparent}
+.m{max-width:90%;padding:5px 8px;border-radius:8px;font-size:12px;line-height:1.4;word-break:break-word}
+.m.user{align-self:flex-end;background:#404040;border-bottom-right-radius:2px}
+.m.asst{align-self:flex-start;background:#1e1e1e;border:1px solid #353535;border-bottom-left-radius:2px}
+.m.tool,.m.err{align-self:stretch;max-width:100%;padding:3px 7px;border-radius:3px;border-left:2px solid var(--c);background:#202020;color:var(--mut);font-family:var(--mono);font-size:10.5px}
+.m.err{border-left-color:var(--bad);color:#fca5a5}
+.m.sys{align-self:center;padding:0;color:var(--dim);font-size:10.5px}
+.sfoot{height:22px;flex:none;display:flex;align-items:center;justify-content:center;border-top:1px solid #1b1b1b;font-size:10.5px;color:var(--dim)}
+.picked{outline:2px solid #fff;outline-offset:2px}
+
+.colh{position:absolute;z-index:2;height:18px;display:flex;align-items:center;justify-content:center;border-radius:9px;background:#2a2a2a;border:1px solid #4a4a4a;font-size:10.5px;color:var(--mut);white-space:nowrap;user-select:none}
+.colh b{color:var(--fg);margin-left:5px}
+.colh .par{margin-left:8px;color:var(--c);font-weight:600}
+.colh.zero{opacity:.45}
+.it{position:absolute;z-index:2;width:150px;height:28px;display:flex;align-items:center;gap:7px;padding:0 9px;background:#2c2c2c;border:1px solid #4a4a4a;border-radius:7px;font-size:11px;box-shadow:0 3px 8px rgba(0,0,0,.4);transition:opacity .35s;user-select:none}
+.it.bg{border-left:3px solid var(--c);cursor:pointer}
+.it.bg:hover{background:#363636}
+.it.bg.stopped{opacity:.55}
+.it.hidden,.it.gone{opacity:0;pointer-events:none}
+.it.done{opacity:.45}
+.it.running .sd{background:#fff;animation:blink 1.1s ease-in-out infinite}
+.it.done .sd{background:var(--ok)}
+.it.stopped .sd{background:var(--bad)}
+.nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ist{flex:none;font-size:10px;color:var(--mut)}
+/* 서브에이전트 카드: 맡은 작업, 최근 도구 호출, 경과·결과. 누르면 개입 패널이 열린다 */
+.it.sa{display:block;width:232px;height:112px;padding:7px 9px 0;border-style:dashed;border-color:var(--c);overflow:hidden;cursor:pointer}
+.it.sa:hover{border-style:solid}
+.it.sa.done,.it.sa.stopped{opacity:.62}
+.sah{display:flex;align-items:center;gap:7px;height:16px}
+.sah .nm{font-weight:600}
+.aty{flex:none;padding:0 5px;border-radius:3px;background:#3c3c3c;color:var(--mut);font-size:9.5px}
+.sat,.sas{margin-top:3px;height:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--mut)}
+.saa{margin-top:3px;height:45px;font-family:var(--mono);font-size:10px;line-height:15px}
+.saa div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.saa .ok{color:var(--dim)}
+.saa .now{color:var(--fg)}
+.sas{font-size:10px}
+.it.sa.done .sas{color:var(--ok)}
+.it.sa.stopped .sas{color:#fca5a5}
+
+.logp{position:absolute;z-index:2;display:flex;flex-direction:column;overflow:hidden;background:#222;border:1px solid var(--bd);border-radius:10px;box-shadow:0 8px 20px rgba(0,0,0,.5)}
+.logp.pinned{position:static;width:500px;height:220px;max-width:calc(100vw - 260px)}
+.lh{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #161616;font-weight:700;font-size:12px;cursor:move;user-select:none}
+.logp.pinned .lh{cursor:default}
+.lh span{font-weight:400;font-size:11px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lh .sp{flex:1}
+.logb{flex:1;min-height:0;overflow-y:auto;padding:3px 0;font-family:var(--mono);font-size:11px;cursor:auto;scrollbar-width:thin;scrollbar-color:#4a4a4a transparent}
+.lr{height:20px;display:flex;align-items:center;gap:10px;padding:0 10px;color:var(--mut);white-space:nowrap;cursor:pointer;animation:rowin 1.2s ease-out}
+.lr:hover{background:#2e2e2e;color:var(--fg)}
+.lr .t{flex:none;color:var(--dim)}
+.lr .who{flex:none;width:44px}
+.lr .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lr.fail .tx{color:#fca5a5}
+.lr.warn .tx{color:#fcd34d}
+.lr.ok .tx{color:#86efac}
+
+.cur{position:absolute;left:0;top:0;z-index:100000;transform-origin:0 0;pointer-events:none}
+.cur svg{display:block;width:16px;height:19px}
+.cur span{position:absolute;left:12px;top:-20px;padding:1px 7px;border-radius:9px 9px 9px 3px;background:var(--c);color:#141414;font-size:10.5px;font-weight:700;white-space:nowrap;transition:opacity .25s}
+.cur.nolabel span{opacity:0}
+
+/* 오른쪽 개입 패널: 세션이나 서브에이전트를 누르면 열리는 긴 세로 사이드바 */
+#side{position:absolute;top:0;right:0;bottom:0;z-index:30;width:clamp(300px,34vw,420px);display:flex;flex-direction:column;background:var(--panel);border-left:1px solid #111;box-shadow:-12px 0 30px rgba(0,0,0,.45);cursor:default}
+.sdh{flex:none;height:52px;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid #1b1b1b;box-shadow:inset 0 3px 0 var(--c)}
+.sdav{flex:none;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--c);color:#141414;font-weight:700;font-size:11px}
+.sdt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.sdt b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sdt span{font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sdx{flex:none;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;font-size:17px;line-height:1;color:var(--mut)}
+#sdx:hover{background:#3a3a3a;color:var(--fg)}
+/* 패널 본문: 높이가 넉넉하면 대화만 스크롤하고, 낮은 창에서는 본문 전체가 스크롤된다 */
+.sdbody{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#4a4a4a transparent}
+.sdmeta{flex:none;margin:0;padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;border-bottom:1px solid #1b1b1b;font-size:11.5px}
+.sdmeta dt{color:var(--dim);white-space:nowrap}
+.sdmeta dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.sdsec{flex:none;padding:10px 12px 6px;font-size:11px;font-weight:700;color:var(--mut)}
+.sdact{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 12px 11px;border-bottom:1px solid #1b1b1b}
+.sdact button{height:28px;padding:0 12px;border-radius:6px;border:1px solid #4d4d4d;background:#3a3a3a;font-size:12px}
+.sdact button:hover:not(:disabled){background:#474747}
+.sdact button:disabled{opacity:.4;cursor:default}
+.sdact .warn{background:var(--warn);border-color:var(--warn);color:#141414;font-weight:700}
+.sdact .warn:hover:not(:disabled){background:#fcd34d}
+.sdact .bad{border-color:var(--bad);color:#fca5a5}
+.sdact .note{font-size:11px;color:var(--dim)}
+.sdlog{flex:1 0 140px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:2px 12px 12px;user-select:text;scrollbar-width:thin;scrollbar-color:#4a4a4a transparent}
+.sdlog .m{font-size:12.5px;padding:6px 9px}
+.sdlog .m.tool,.sdlog .m.err{font-size:11px}
+.sdlog .al{font-family:var(--mono);font-size:11px;line-height:1.5;color:var(--dim);overflow-wrap:anywhere}
+.sdlog .al.now{color:var(--fg)}
+.sdin{flex:none;display:flex;gap:8px;padding:10px 12px;border-top:1px solid #1b1b1b}
+.sdin textarea{flex:1;min-width:0;height:64px;resize:none;padding:7px 9px;border:1px solid #3c3c3c;border-radius:7px;background:#1c1c1c;font-size:12.5px;line-height:1.4;outline:none}
+.sdin textarea:focus{border-color:var(--c)}
+.sdin button{align-self:flex-end;height:32px;padding:0 14px;border:0;border-radius:7px;background:var(--accent);color:#fff;font-weight:600;font-size:12.5px}
+.sdin button:disabled,.sdin textarea:disabled{opacity:.45;cursor:default}
+
+#dock{position:absolute;left:12px;bottom:12px;z-index:20}
+#hint{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 420px);padding:4px 9px;border-radius:7px;background:rgba(28,28,28,.88);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dim);pointer-events:none}
+#hud{position:absolute;right:12px;bottom:12px;z-index:20;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#vp.side-open #hud{right:calc(var(--sw,360px) + 12px)}
+#vp.side-open #hint{display:none}
+#mm{display:none;width:200px;background:rgba(28,28,28,.95);border:1px solid var(--bd);border-radius:8px;cursor:crosshair}
+#mm.show{display:block}
+.zr{display:flex;align-items:center;gap:2px;padding:3px;background:var(--bar);border:1px solid var(--bd);border-radius:9px;box-shadow:0 6px 16px rgba(0,0,0,.5)}
+.zr button{height:26px;min-width:26px;padding:0 8px;border:0;border-radius:6px;background:transparent;font-size:12px}
+.zr button:hover{background:#3e3e3e}
+.zr button.on{background:#454545}
+.zr .sep{width:1px;height:16px;margin:0 3px;background:#474747}
+
+@media (max-height:620px){.sdin textarea{height:36px}.sdh{height:44px}}
+@media (max-width:980px){.brand small,.stepv,#hint,.zr .opt{display:none}.btn{padding:0 9px}.btn.pri{min-width:66px}#dock{bottom:56px}.logp.pinned{max-width:calc(100vw - 236px);height:180px}#vp.side-open #mm{display:none}}
+@keyframes blink{50%{opacity:.35}}
+@keyframes dash{to{stroke-dashoffset:-28}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(251,191,36,0),0 4px 12px rgba(0,0,0,.45)}50%{box-shadow:0 0 0 5px rgba(251,191,36,.3),0 4px 12px rgba(0,0,0,.45)}}
+@keyframes nudge{50%{transform:scale(1.07)}}
+@keyframes rowin{from{background:#3d3d3d}to{background:transparent}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header id="top">
+  <span class="brand">omp-live-map<small>관제 캔버스 · 목업</small></span>
+  <div class="kpis" id="kpis"></div>
+  <button class="chip alert" id="alert" hidden></button>
+  <span class="stepv" id="stepv"></span>
+  <div class="avs" id="avs"></div>
+  <button class="btn pri" id="play">실행</button>
+  <button class="btn" id="step">한 단계</button>
+  <button class="btn" id="reset">초기화</button>
+</header>
+<main id="vp">
+  <div id="world"><div id="frames"></div><svg id="links" aria-hidden="true"></svg><div id="objs"></div><div id="curs"></div></div>
+  <div id="dock"></div>
+  <div id="hint">휠: 확대·축소 · 빈 곳 드래그: 이동 · 세션·서브에이전트·백그라운드 잡 클릭: 개입 패널 · 아바타: 세션 추적 · 로그 줄: 해당 단계로 이동</div>
+  <div id="hud">
+    <svg id="mm" role="img" aria-label="미니맵"></svg>
+    <div class="zr">
+      <button id="zo" aria-label="축소">−</button><button id="zv" title="100%로">100%</button><button id="zi" aria-label="확대">+</button>
+      <i class="sep"></i><button id="zf">전체 보기</button><button id="al" class="opt" title="뷰포트 비율에 맞춰 다시 배치">자동 배치</button>
+      <i class="sep"></i><button id="pin" title="로그를 화면에 고정하거나 캔버스에 둠">로그 고정</button>
+    </div>
+  </div>
+  <aside id="side" hidden aria-label="개입 패널">
+    <div class="sdh"><span class="sdav" id="sdav"></span><div class="sdt"><b id="sdname"></b><span id="sdsub"></span></div><span class="pill" id="sdpill"></span><button id="sdx" aria-label="패널 닫기">×</button></div>
+    <div class="sdbody">
+      <dl class="sdmeta" id="sdmeta"></dl>
+      <div class="sdsec">개입</div>
+      <div class="sdact" id="sdact"></div>
+      <div class="sdsec" id="sdlogt"></div>
+      <div class="sdlog scrolly" id="sdlog"></div>
+    </div>
+    <form class="sdin" id="sdform"><textarea id="sdtxt" aria-label="지시 입력"></textarea><button id="sdsend">보내기</button></form>
+  </aside>
+</main>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const mk = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const svg = (tag, at) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const place = o => { o.el.style.left = o.x + 'px'; o.el.style.top = o.y + 'px'; };
+const setRect = (r, o) => { r.setAttribute('x', o.x); r.setAttribute('y', o.y); r.setAttribute('width', o.w); r.setAttribute('height', o.h); };
+
+/* ---------- 정의 ----------
+   세션 하나가 워크플로우 하나를 갖는다(1:1). 세션을 추가하면 레인이 하나 늘어난다.
+   구조: 세션 레인 › 워크플로우 단계(노드) ← 세션이 현재 단계에 매달림 ← 세션 아래 서브에이전트 ∥ 백그라운드 잡 */
+const SESSIONS = [
+  { id: 'A', name: '세션 A · 메인', short: '세션 A', color: '#a78bfa', wf: 'w1', wfName: '골격 검증', seed: '골격 검증을 돌려줘. 실패하면 알려줘.' },
+  { id: 'B', name: '세션 B · 배포', short: '세션 B', color: '#2dd4bf', wf: 'w2', wfName: '배포 전 점검', seed: '배포 전 점검을 돌려줘. 문제가 있으면 멈추고 알려줘.' }
+];
+const COLOR = { U: '#e6e6e6' }, NAME = { U: '사용자' }, SHORT = { U: '사용자' }, SEED = {};
+SESSIONS.forEach(s => { COLOR[s.id] = s.color; NAME[s.id] = s.name; SHORT[s.id] = s.short; SEED[s.id] = s.seed; });
+const TYPE = { repo: '#b8a04c', tag: '#b8a04c', result: '#5e9e6e', plan: '#5e9e6e', report: '#5f8fb5', image: '#5f8fb5', artifact: '#8e7ab5', verdict: '#b56f7f' };
+const NW = 176, NH = 82, PITCH = 208, CW = 300, CH = 204, FW = 1264, FH = 540, RAIL = 54;
+/* 세션 아래 갈래: 서브에이전트는 옆으로 나란히(병렬), 백그라운드 잡은 아래로 쌓는다 */
+const SAW = 232, SAH = 112, SAGW = SAW * 2 + 10, BGW = 150, IH = 28, GW = SAGW + 16 + BGW;
+const FRAMES = SESSIONS.map(s => ({ id: s.wf, name: s.wfName, sess: s.id }));
+const NODE_DEF = [
+  ['w1', 's1', '스냅샷', '소스', null, 'repo'],
+  ['w1', 's2', '타입체크', '검증', 'repo', 'result'],
+  ['w1', 's3', '테스트', 'jest', 'result', 'report'],
+  ['w1', 's4', '빌드', 'vite', 'report', 'artifact'],
+  ['w1', 's5', '/health 스모크', '점검', 'artifact', 'verdict'],
+  ['w1', 's6', '리포트', '보고', 'verdict', null],
+  ['w2', 'd1', '릴리스 태그', '소스', null, 'tag'],
+  ['w2', 'd2', 'Docker 빌드', '빌드', 'tag', 'image'],
+  ['w2', 'd3', 'DB 마이그레이션', 'dry-run', 'image', 'plan'],
+  ['w2', 'd4', 'E2E 스모크', '검증', 'plan', 'verdict'],
+  ['w2', 'd5', '배포 승인', '게이트', 'verdict', null]
+];
+const ITEM_DEF = [
+  ['a1', 'SA', '타입체크 api', 'A', '범용', 'apps/api 타입 오류 확인'],
+  ['a2', 'SA', '타입체크 web', 'A', '범용', 'apps/web 타입 오류 확인'],
+  ['a3', 'SA', '테스트 탐색', 'A', 'Explore', '실행할 테스트 파일 찾기'],
+  ['a4', 'SA', 'diff 검토', 'A', '범용', '변경 diff에서 위험 요소 찾기'],
+  ['b1', 'BG', 'tsc --watch', 'A', null, 'tsc -p apps/api --watch --noEmit'],
+  ['b2', 'BG', 'node server :3000', 'A', null, 'PORT=3000 node apps/api/dist/main.js'],
+  ['p1', 'SA', '마이그레이션 계획', 'B', 'Plan', 'Migration 2 충돌 원인과 수정안'],
+  ['p2', 'SA', 'E2E 시나리오', 'B', '범용', '스모크 시나리오 3건 실행'],
+  ['k1', 'BG', 'docker buildx 캐시', 'B', null, 'docker buildx build --cache-to type=local,dest=.buildx-cache apps/api'],
+  ['k2', 'BG', 'vite preview :4173', 'B', null, 'pnpm --filter @omp/web exec vite preview --port 4173']
+];
+
+/* ---------- 상태 ---------- */
+const vp = $('#vp'), world = $('#world'), linkSvg = $('#links'), objs = $('#objs'), mm = $('#mm'), $zv = $('#zv'), sideEl = $('#side');
+const cam = { x: 0, y: 0, z: 1 };
+let VW = 0, VH = 0, camTween = null, follow = null, sel = null, zTop = 10, pinned = false, autoFit = true;
+let timer = null, autoplay = false, mmB = null, lastT = 0;
+let side = null, sideSig = '';   // 개입 패널 대상: { type: 'S' | 'I', id }
+const F = {}, N = {}, S = {}, I = {}, CUR = {}, AV = {}, L = [];
+const LOGP = { x: 0, y: 0, w: 460, h: 944 };
+const mmF = {}, mmN = {}, mmS = {}, mmD = {};
+let mmLog, mmView;
+const isVis = it => it.st === 'running' || it.st === 'done' || it.st === 'stopped';
+
+/* ---------- 드래그 ---------- */
+function drag(handle, obj, o = {}) {
+  handle.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('button,input,.scrolly')) return;
+    if (o.off && o.off()) return;
+    e.stopPropagation(); e.preventDefault();
+    const sx = e.clientX, sy = e.clientY; let lx = sx, ly = sy, moved = false;
+    if (!o.flat) obj.el.style.zIndex = ++zTop;
+    const mv = ev => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return;
+      moved = true;
+      const dx = (ev.clientX - lx) / cam.z, dy = (ev.clientY - ly) / cam.z; lx = ev.clientX; ly = ev.clientY;
+      obj.x += dx; obj.y += dy; place(obj);
+      if (o.kids) o.kids().forEach(k => { k.x += dx; k.y += dy; place(k); });
+      drawLinks();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+      if (moved) { autoFit = false; miniStatic(); applyCam(); } else if (o.click) o.click();
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  });
+}
+/* 클릭이나 Enter로 여는 카드 */
+function openable(el, fn) {
+  el.tabIndex = 0; el.setAttribute('role', 'button');
+  el.addEventListener('pointerdown', e => e.stopPropagation());
+  el.addEventListener('click', e => { if (!e.target.closest('.av')) fn(); });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === el) fn(); });
+}
+
+/* ---------- DOM 구성 ---------- */
+FRAMES.forEach((f, i) => {
+  Object.assign(f, { x: 40, y: 56 + i * (FH + 28), w: FW, h: FH, kids: [] });
+  f.el = mk('div', 'frame', `<div class="fh"><button class="av" title="이 세션 추적">${f.sess}</button><span class="fname">${NAME[f.sess]}</span><span class="fwf">워크플로우</span><span class="fwn">${f.name}</span><span class="fprog"></span><span class="fbar"><i></i></span><span class="fst chip"></span></div>`);
+  f.el.style.width = f.w + 'px'; f.el.style.height = f.h + 'px'; f.el.style.setProperty('--c', COLOR[f.sess]);
+  f.el.querySelector('.av').addEventListener('click', () => setFollow(f.sess));
+  f.$prog = f.el.querySelector('.fprog'); f.$bar = f.el.querySelector('.fbar i'); f.$st = f.el.querySelector('.fst');
+  $('#frames').appendChild(f.el); place(f); F[f.id] = f;
+  drag(f.el.querySelector('.fh'), f, { flat: true, kids: () => f.kids.map(k => N[k]) });
+});
+NODE_DEF.forEach(([wf, key, title, kind, inp, out]) => {
+  const f = F[wf], idx = f.kids.length;
+  const n = N[key] = { key, wf, title, kind, inp, out, idx, x: f.x + 24 + idx * PITCH, y: f.y + RAIL, w: NW, h: NH };
+  f.kids.push(key);
+  n.el = mk('div', 'node', `<div class="own-tag"></div><div class="nh"><i class="sd"></i><span class="tt">${title}</span><span class="kind">${kind}</span></div>
+    <div class="slots"><div class="sr"><span>${inp ? `<i class="sl in" style="background:${TYPE[inp]}"></i>${inp}` : ''}</span><span>${out ? `${out}<i class="sl out" style="background:${TYPE[out]}"></i>` : ''}</span></div></div>
+    <div class="ns"><span class="stx"></span><span class="acts"></span></div><div class="pg"><i></i></div>`);
+  n.el.dataset.key = key;
+  n.$tag = n.el.querySelector('.own-tag'); n.$stx = n.el.querySelector('.stx'); n.$acts = n.el.querySelector('.acts'); n.$pg = n.el.querySelector('.pg i');
+  objs.appendChild(n.el); place(n);
+  drag(n.el, n, { click: () => { sel = sel === key ? null : key; sync(); } });
+  if (idx) { const a = f.kids[idx - 1], p = svg('path', { class: 'link', stroke: TYPE[N[a].out] }); linkSvg.appendChild(p); L.push({ a, b: key, p }); }
+});
+FRAMES.forEach(f => {
+  const sid = f.sess;
+  const s = S[sid] = { sid, wf: f.id, at: f.kids[0], x: 0, y: 0, w: CW, h: CH, hx: 0, hy: 0, items: [], sig: '', $col: {}, hist: [], si: 0, paused: false, waiting: false };
+  s.el = mk('div', 'sess', `<div class="sh"><button class="av" title="이 세션 추적">${sid}</button><b>${NAME[sid]}</b><span class="pill"></span></div>
+    <div class="sm"><span class="loc"></span><span class="ctx"><i></i></span><span class="ctxv"></span><span class="cost"></span></div>
+    <div class="msgs scrolly"></div>
+    <div class="sfoot">누르면 오른쪽에 개입 패널이 열립니다</div>`);
+  s.el.style.setProperty('--c', COLOR[sid]); s.el.setAttribute('aria-label', NAME[sid] + ' 개입 패널 열기');
+  s.$pill = s.el.querySelector('.pill'); s.$loc = s.el.querySelector('.loc'); s.$ctx = s.el.querySelector('.ctx i');
+  s.$ctxv = s.el.querySelector('.ctxv'); s.$cost = s.el.querySelector('.cost'); s.$msgs = s.el.querySelector('.msgs');
+  objs.appendChild(s.el);
+  s.el.querySelector('.av').addEventListener('click', () => setFollow(sid));
+  openable(s.el, () => openSide('S', sid));
+  /* 매달림: 단계 → 세션(걸이선) → 서브에이전트 ∥ 백그라운드 잡(갈래선) */
+  s.$fork = svg('path', { class: 'fork' }); s.$hang = svg('path', { class: 'hang', stroke: COLOR[sid] }); s.$hook = svg('circle', { class: 'hook', r: 5.5, fill: COLOR[sid] });
+  linkSvg.append(s.$fork, s.$hang, s.$hook);
+  ['SA', 'BG'].forEach(kind => {
+    const h = mk('div', 'colh'); h.style.width = (kind === 'SA' ? SAGW : BGW) + 'px'; h.style.setProperty('--c', COLOR[sid]);
+    objs.appendChild(h); s.$col[kind] = h;
+  });
+  const c = CUR[sid] = { tr: '' };
+  c.el = mk('div', 'cur', `<svg viewBox="0 0 16 19"><path d="M1 1v14.5l4-3.6 2.9 6 2.6-1.2-2.9-5.9H13z" fill="${COLOR[sid]}" stroke="#141414" stroke-width="1.2" stroke-linejoin="round"/></svg><span>${NAME[sid]}</span>`);
+  c.el.style.setProperty('--c', COLOR[sid]); $('#curs').appendChild(c.el);
+  const a = AV[sid] = mk('button', '', sid);
+  a.style.setProperty('--c', COLOR[sid]); a.title = NAME[sid] + ' 추적'; a.setAttribute('aria-label', NAME[sid] + ' 추적');
+  a.addEventListener('click', () => setFollow(sid)); $('#avs').appendChild(a);
+});
+ITEM_DEF.forEach(([id, kind, name, owner, type, task]) => {
+  const sa = kind === 'SA';
+  const it = I[id] = { id, kind, name, owner, type, task, st: 'hidden', c: 0, t: 0, x: 0, y: 0, w: sa ? SAW : BGW, h: sa ? SAH : IH, acts: [], result: '', t0: 0, t1: 0, node: null };
+  it.el = mk('div', 'it', sa
+    ? `<div class="sah"><i class="sd"></i><span class="nm">${name}</span><span class="aty">${type}</span></div><div class="sat">작업 · ${task}</div><div class="saa"></div><div class="sas"></div>`
+    : `<i class="sd"></i><span class="nm">${name}</span><span class="ist"></span>`);
+  it.el.title = (sa ? '서브에이전트: ' : '백그라운드 잡: ') + name + ' — 누르면 개입 패널';
+  it.el.style.setProperty('--c', COLOR[owner]); it.$st = it.el.querySelector(sa ? '.sas' : '.ist'); it.$acts = it.el.querySelector('.saa');
+  openable(it.el, () => openSide('I', id));
+  objs.appendChild(it.el); S[owner].items.push(id);
+});
+LOGP.el = mk('div', 'logp', `<div class="lh">이벤트 로그<span id="lcnt"></span><span class="sp"></span><span>줄 클릭: 해당 단계로 이동 · 최신이 위</span></div><div class="logb scrolly" id="logb"></div>`);
+objs.appendChild(LOGP.el);
+drag(LOGP.el.querySelector('.lh'), LOGP, { off: () => pinned });
+const logb = $('#logb');
+
+/* ---------- 연결선 · 매달림 배치 ---------- */
+function drawLinks() {
+  L.forEach(l => {
+    const a = N[l.a], b = N[l.b], x1 = a.x + a.w, y1 = a.y + 43, x2 = b.x, y2 = b.y + 43, d = Math.max(30, Math.abs(x2 - x1) * .5);
+    l.p.setAttribute('d', `M${x1} ${y1}C${x1 + d} ${y1} ${x2 - d} ${y2} ${x2} ${y2}`);
+  });
+}
+const hookTarget = sid => { const n = N[S[sid].at]; return [n.x + n.w / 2, n.y + n.h]; };
+function layoutSession(s) {
+  const f = F[s.wf];
+  const x = clamp(s.hx - CW / 2, f.x + 14, f.x + f.w - 14 - CW), y = s.hy + 26;
+  s.x = x; s.y = y; place(s);
+  const ax = clamp(s.hx, x + 22, x + CW - 22);
+  s.$hang.setAttribute('d', `M${s.hx} ${s.hy}C${s.hx} ${s.hy + 14} ${ax} ${y - 14} ${ax} ${y}`);
+  s.$hook.setAttribute('cx', s.hx); s.$hook.setAttribute('cy', s.hy);
+  /* 카드 아래 갈래: 왼쪽 서브에이전트 묶음(가로 나열), 오른쪽 백그라운드 잡(세로 나열) */
+  const b = y + CH, cx = x + CW / 2;
+  const gx = clamp(cx - GW / 2, f.x + 14, f.x + f.w - 14 - GW), bgx = gx + SAGW + 16, sm = gx + SAGW / 2, bm = bgx + BGW / 2;
+  let d = `M${cx} ${b}V${b + 7}M${Math.min(cx, sm)} ${b + 7}H${Math.max(cx, bm)}M${sm} ${b + 7}V${b + 14}M${bm} ${b + 7}V${b + 14}`;
+  s.$col.SA.style.left = gx + 'px'; s.$col.SA.style.top = (b + 14) + 'px';
+  s.$col.BG.style.left = bgx + 'px'; s.$col.BG.style.top = (b + 14) + 'px';
+  let prev = b + 32;
+  s.items.forEach(id => {
+    const it = I[id], vis = isVis(it);
+    if (it.kind === 'SA') {
+      it.x = gx + it.c; it.y = b + 40; place(it);
+      if (vis) d += `M${it.x + SAW / 2} ${b + 32}V${it.y}`;
+    } else {
+      it.x = bgx; it.y = b + 40 + it.c; place(it);
+      if (vis) { d += `M${bm} ${prev}V${it.y}`; prev = it.y + IH; }
+    }
+  });
+  s.$fork.setAttribute('d', d);
+  if (mmS[s.sid]) setRect(mmS[s.sid], s);
+}
+function snapAll() {
+  for (const sid in S) { const s = S[sid]; [s.hx, s.hy] = hookTarget(sid); s.items.forEach(id => { I[id].c = I[id].t; }); s.sig = ''; layoutSession(s); }
+}
+
+/* ---------- 자동 배치 ---------- */
+function applyLayout(wide) {
+  FRAMES.forEach((f, i) => {
+    f.x = 40; f.y = 56 + i * (FH + 28); place(f);
+    f.kids.forEach(k => { const n = N[k]; n.x = f.x + 24 + n.idx * PITCH; n.y = f.y + RAIL; place(n); });
+  });
+  const lanes = FRAMES.length;
+  if (wide) [LOGP.x, LOGP.y, LOGP.w, LOGP.h] = [40 + FW + 28, 56, 460, lanes * (FH + 28) - 28 - 64];
+  else [LOGP.x, LOGP.y, LOGP.w, LOGP.h] = [40, 56 + lanes * (FH + 28), FW, 180];
+  if (!pinned) { LOGP.el.style.width = LOGP.w + 'px'; LOGP.el.style.height = LOGP.h + 'px'; place(LOGP); }
+  drawLinks(); snapAll(); miniStatic();
+}
+const autoLayout = () => applyLayout(VW / VH >= 1.25);
+
+/* ---------- 카메라 ---------- */
+const sideW = () => side ? sideEl.offsetWidth : 0;
+const cxv = () => (VW - sideW()) / 2;   // 개입 패널을 뺀 보이는 영역의 가로 중심
+function bounds() {
+  const os = [...FRAMES, ...Object.values(N), ...Object.values(S), ...Object.values(I).filter(isVis)];
+  if (!pinned) os.push(LOGP);
+  const x0 = Math.min(...os.map(o => o.x)), y0 = Math.min(...os.map(o => o.y));
+  return { x: x0, y: y0, w: Math.max(...os.map(o => o.x + o.w)) - x0, h: Math.max(...os.map(o => o.y + o.h)) - y0 };
+}
+function measure() { const r = vp.getBoundingClientRect(); VW = r.width; VH = r.height; }
+function applyCam() {
+  world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.z})`;
+  let g = 24 * cam.z; while (g < 14) g *= 2;
+  vp.style.backgroundSize = g + 'px ' + g + 'px'; vp.style.backgroundPosition = cam.x + 'px ' + cam.y + 'px';
+  $zv.textContent = Math.round(cam.z * 100) + '%';
+  if (mmB) {
+    const b = mmB, w = VW - sideW(), all = b.x * cam.z + cam.x >= -2 && b.y * cam.z + cam.y >= -2 && (b.x + b.w) * cam.z + cam.x <= w + 2 && (b.y + b.h) * cam.z + cam.y <= VH + 2;
+    mm.classList.toggle('show', !all);
+    setRect(mmView, { x: -cam.x / cam.z, y: -cam.y / cam.z, w: w / cam.z, h: VH / cam.z });
+  }
+}
+function flyTo(x, y, z, dur = 420) { camTween = { fx: cam.x, fy: cam.y, fz: cam.z, tx: x, ty: y, tz: z, t0: performance.now(), dur }; }
+function fit(instant) {
+  const b = bounds(), pl = 24, pt = 20, pb = 24, w = VW - sideW();
+  const z = clamp(Math.min((w - pl * 2) / b.w, (VH - pt - pb) / b.h), .2, 1.25);
+  const x = pl + (w - pl * 2 - b.w * z) / 2 - b.x * z, y = pt + (VH - pt - pb - b.h * z) / 2 - b.y * z;
+  follow = null; autoFit = true;
+  if (instant) { camTween = null; cam.x = x; cam.y = y; cam.z = z; applyCam(); } else flyTo(x, y, z, 380);
+  sync();
+}
+/* 첫 화면: 전체가 읽힐 만큼 크면 전체 보기, 창이 작으면 첫 세션이 걸린 구간을 확대해 보여준다 */
+function home() {
+  fit(true);
+  if (cam.z >= .5) return;
+  const s = S[FRAMES[0].sess], f = F[s.wf], z = clamp((VH - 24) / (FH + 16), .45, 1);
+  cam.z = z; cam.x = cxv() - (s.x + CW / 2) * z; cam.y = 12 - (f.y - 8) * z; applyCam();
+}
+function zoomBy(f, cx = cxv(), cy = VH / 2, dur = 160) {
+  const z = clamp(cam.z * f, .2, 2.5); autoFit = false;
+  flyTo(cx - (cx - cam.x) * (z / cam.z), cy - (cy - cam.y) * (z / cam.z), z, dur);
+}
+function jump(k) {
+  const n = N[k], z = Math.max(cam.z, 1);
+  follow = null; sel = k; autoFit = false;
+  flyTo(cxv() - (n.x + n.w / 2) * z, VH / 2 - (n.y + n.h + 110) * z, z, 450); sync();
+}
+/* 추적 중심: 걸린 단계와 세션 카드가 함께 보이는 지점 */
+const followPoint = s => [s.x + CW / 2, s.hy + 26 + CH / 2];
+function setFollow(sid) {
+  follow = follow === sid ? null : sid;
+  if (follow) { const [fx, fy] = followPoint(S[sid]), z = Math.max(cam.z, 1); autoFit = false; flyTo(cxv() - fx * z, VH / 2 - fy * z, z, 400); }
+  sync();
+}
+function loop(now) {
+  const dt = lastT ? now - lastT : 16; lastT = now;
+  const kc = 1 - Math.exp(-dt / 130), kf = 1 - Math.exp(-dt / 160);
+  if (camTween) {
+    const t = camTween, k = clamp((now - t.t0) / t.dur, 0, 1), e = 1 - Math.pow(1 - k, 3);
+    cam.x = t.fx + (t.tx - t.fx) * e; cam.y = t.fy + (t.ty - t.fy) * e; cam.z = t.fz + (t.tz - t.fz) * e;
+    if (k >= 1) camTween = null;
+    applyCam();
+  } else if (follow) {
+    const [fx, fy] = followPoint(S[follow]), tx = cxv() - fx * cam.z, ty = VH / 2 - fy * cam.z;
+    if (Math.abs(tx - cam.x) + Math.abs(ty - cam.y) > .5) { cam.x += (tx - cam.x) * kf; cam.y += (ty - cam.y) * kf; applyCam(); }
+  }
+  for (const sid in S) {
+    const s = S[sid], [tx, ty] = hookTarget(sid);
+    s.hx += (tx - s.hx) * kc; s.hy += (ty - s.hy) * kc;
+    if (Math.abs(tx - s.hx) < .05) s.hx = tx;
+    if (Math.abs(ty - s.hy) < .05) s.hy = ty;
+    let sig = s.hx.toFixed(1) + ',' + s.hy.toFixed(1);
+    s.items.forEach(id => { const it = I[id]; it.c += (it.t - it.c) * kc; if (Math.abs(it.t - it.c) < .05) it.c = it.t; sig += ',' + it.c.toFixed(1) + it.st[0]; });
+    if (sig !== s.sig) { s.sig = sig; layoutSession(s); }
+    const c = CUR[sid], tr = `translate(${(s.hx + 66).toFixed(1)}px,${(s.hy - NH + 6).toFixed(1)}px) scale(${(1 / cam.z).toFixed(4)})`;
+    if (tr !== c.tr) { c.tr = tr; c.el.style.transform = tr; }
+    /* 카드 글자가 읽히는 배율에서는 이름표를 숨기고, 멀리서 볼 때만 고정 크기 이름표를 띄운다 */
+    c.el.classList.toggle('nolabel', cam.z >= .5);
+    mmD[sid].setAttribute('cx', s.hx); mmD[sid].setAttribute('cy', s.hy);
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 미니맵 ---------- */
+function buildMini() {
+  FRAMES.forEach(f => mm.appendChild(mmF[f.id] = svg('rect', { fill: 'none', stroke: '#5e5e5e', 'stroke-width': 4, rx: 12 })));
+  mm.appendChild(mmLog = svg('rect', { fill: '#3c3c3c', rx: 10 }));
+  for (const k in N) mm.appendChild(mmN[k] = svg('rect', { rx: 8 }));
+  for (const s in S) mm.appendChild(mmS[s] = svg('rect', { rx: 10, fill: COLOR[s], 'fill-opacity': .45 }));
+  mm.appendChild(mmView = svg('rect', { fill: 'rgba(255,255,255,.07)', stroke: '#fff', 'stroke-width': 5, rx: 6 }));
+  for (const s in S) mm.appendChild(mmD[s] = svg('circle', { r: 16, fill: COLOR[s], stroke: '#141414', 'stroke-width': 4 }));
+  const go = e => {
+    const r = mm.getBoundingClientRect(), vb = mm.viewBox.baseVal;
+    const wx = vb.x + (e.clientX - r.left) / r.width * vb.width, wy = vb.y + (e.clientY - r.top) / r.height * vb.height;
+    follow = null; camTween = null; autoFit = false; cam.x = cxv() - wx * cam.z; cam.y = VH / 2 - wy * cam.z; applyCam();
+  };
+  mm.addEventListener('pointerdown', e => {
+    e.stopPropagation(); e.preventDefault(); go(e);
+    const up = () => { window.removeEventListener('pointermove', go); window.removeEventListener('pointerup', up); sync(); };
+    window.addEventListener('pointermove', go); window.addEventListener('pointerup', up);
+  });
+}
+function miniStatic() {
+  const b = mmB = bounds(), p = 40;
+  mm.setAttribute('viewBox', `${b.x - p} ${b.y - p} ${b.w + p * 2} ${b.h + p * 2}`);
+  mm.style.height = Math.round(200 * (b.h + p * 2) / (b.w + p * 2)) + 'px';
+  FRAMES.forEach(f => setRect(mmF[f.id], f));
+  const fill = { queued: '#585858', running: '#fff', done: '#4ade80', failed: '#f87171', approval: '#fbbf24' };
+  for (const k in N) { setRect(mmN[k], N[k]); mmN[k].setAttribute('fill', fill[N[k].st]); }
+  for (const s in S) setRect(mmS[s], S[s]);
+  setRect(mmLog, LOGP); mmLog.style.display = pinned ? 'none' : '';
+}
+
+/* ---------- 대화 · 로그 ---------- */
+const msgText = m => (m.role === 'tool' ? '› ' : m.role === 'err' ? '오류 · ' : '') + m.text;
+function addMsg(sid, role, text) {
+  const s = S[sid], m = { role, text }, d = mk('div', 'm ' + role);
+  s.hist.push(m); d.textContent = msgText(m);
+  s.$msgs.appendChild(d); s.$msgs.scrollTop = s.$msgs.scrollHeight;
+}
+function say(sid, role, text) {
+  const s = S[sid];
+  s.ctx = Math.min(96, s.ctx + (role === 'tool' || role === 'err' ? 3 : 2));
+  s.cost += role === 'asst' ? 46 : role === 'tool' || role === 'err' ? 21 : 7;
+  addMsg(sid, role, text);
+}
+function log(sid, text, key, lvl) {
+  const r = mk('div', 'lr ' + (lvl || ''), `<span class="t">${new Date().toTimeString().slice(0, 8)}</span><span class="who" style="color:${COLOR[sid]}">${SHORT[sid]}</span><span class="tx"></span>`);
+  r.lastChild.textContent = (key ? N[key].title + ' · ' : '') + text;
+  if (key) r.addEventListener('click', () => jump(key));
+  logb.prepend(r); $('#lcnt').textContent = logb.children.length + '건';
+}
+
+/* ---------- 시나리오: 세션마다 자기 워크플로우를 따로 진행한다 ---------- */
+const go = (sid, k, p) => { const n = N[k]; if (n.st === 'failed') n.attempt++; n.st = 'running'; n.owner = sid; n.prog = p; S[sid].at = k; };
+const prog = (k, p) => { N[k].prog = p; };
+const done = k => { const n = N[k]; n.st = 'done'; n.prog = 100; n.owner = null; };
+const fail = k => { N[k].st = 'failed'; };
+const approval = (sid, k) => { const n = N[k]; n.st = 'approval'; n.owner = sid; n.prog = 0; S[sid].at = k; };
+const item = (id, st, result) => {
+  const it = I[id], s = S[it.owner];
+  if (st === 'running') { if (it.st === 'running') return; Object.assign(it, { fresh: true, t0: s.si, acts: [], result: '', node: s.at, cut: false }); }
+  else if (st === 'done') { if (it.st !== 'running') return; it.t1 = s.si; it.result = result || ''; }   // 사용자가 중단한 항목은 덮어쓰지 않는다
+  it.st = st;
+};
+/* 서브에이전트의 도구 호출 한 건. 마지막 줄이 진행 중인 호출이다 */
+const act = (id, text) => { if (I[id].st === 'running') I[id].acts.push({ k: 'tool', text }); };
+/* 백그라운드 잡의 출력 한 줄 */
+const out = (id, text) => { if (I[id].st === 'running') I[id].acts.push({ k: 'out', text }); };
+const sweep = sid => S[sid].items.forEach(id => { const it = I[id]; if (it.st === 'done' || it.st === 'stopped') it.st = 'gone'; });
+const SCRIPT = {
+  A: [
+    () => { go('A', 's1', 60); say('A', 'asst', '골격 검증을 시작합니다. 먼저 스냅샷을 고정합니다.'); say('A', 'tool', 'snapshot repo@0c989a5'); log('A', '시작', 's1'); },
+    () => {
+      done('s1'); go('A', 's2', 30); say('A', 'asst', '타입체크는 api와 web을 서브에이전트 2개로 나눠 병렬 실행합니다.');
+      item('a1', 'running'); act('a1', 'Read apps/api/tsconfig.json'); act('a1', 'Bash tsc -p apps/api --noEmit');
+      item('a2', 'running'); act('a2', 'Read apps/web/tsconfig.json'); act('a2', 'Bash tsc -p apps/web --noEmit');
+      say('A', 'sys', '서브에이전트 2개 생성'); item('b1', 'running'); out('b1', 'Starting compilation in watch mode...'); say('A', 'tool', 'bg: tsc --watch');
+      log('A', '시작 · 서브에이전트 2, 백그라운드 1', 's2');
+    },
+    () => {
+      prog('s2', 70); item('a1', 'done', '오류 0건 · 통과'); act('a2', 'Grep "error TS" tsc 출력'); out('b1', 'Found 0 errors. Watching for file changes.');
+      say('A', 'sys', '서브에이전트 종료 · 타입체크 api 통과'); log('A', '서브에이전트 종료 · api 통과', 's2');
+    },
+    () => {
+      item('a2', 'done', '오류 0건 · 통과'); done('s2'); log('A', '통과', 's2', 'ok'); go('A', 's3', 30); say('A', 'asst', '타입 오류가 없습니다. 테스트를 실행합니다.');
+      say('A', 'tool', 'pnpm --filter @omp/api test'); item('a3', 'running'); act('a3', 'Glob apps/api/test/**/*.spec.ts'); act('a3', 'Read apps/api/test/health.spec.ts');
+      say('A', 'sys', '서브에이전트 생성 · 테스트 탐색'); log('A', '시작 · 서브에이전트 1', 's3');
+    },
+    () => {
+      prog('s3', 70); item('a3', 'done', '테스트 파일 3개 확인'); say('A', 'sys', '서브에이전트 종료 · 테스트 파일 3개 확인');
+      out('b1', 'File change detected. Starting incremental compilation...'); out('b1', 'Found 0 errors. Watching for file changes.');
+    },
+    () => {
+      done('s3'); log('A', '통과 · 4 tests', 's3', 'ok'); go('A', 's4', 40); say('A', 'asst', '테스트 4개가 통과했습니다. 빌드합니다.');
+      say('A', 'tool', 'pnpm --filter @omp/web build'); item('b1', 'done'); log('A', '시작', 's4');
+    },
+    () => {
+      done('s4'); log('A', '완료', 's4'); go('A', 's5', 40); item('b2', 'running'); out('b2', 'Nest application successfully started'); out('b2', 'listening on :3000');
+      say('A', 'tool', 'bg: node dist/main.js'); say('A', 'tool', 'curl -s localhost:3000/health');
+      log('A', '시작 · 백그라운드 서버 기동', 's5');
+    },
+    () => {
+      out('b2', 'GET /health 200 3ms'); done('s5'); item('b2', 'done'); log('A', '200 OK', 's5', 'ok'); go('A', 's6', 50); say('A', 'asst', '스모크가 통과했습니다. 리포트를 작성합니다.');
+      item('a4', 'running'); act('a4', 'Bash git diff --stat'); act('a4', 'Read docs/report.md'); say('A', 'tool', 'Write docs/report.md'); log('A', '시작 · 서브에이전트 1', 's6');
+    },
+    () => { item('a4', 'done', '위험 요소 없음'); done('s6'); log('A', '골격 검증 완료 · 6/6', 's6', 'ok'); say('A', 'asst', '골격 검증이 끝났습니다. 6개 단계가 모두 통과했습니다.'); }
+  ],
+  B: [
+    () => { go('B', 'd1', 50); say('B', 'asst', '배포 전 점검을 시작합니다. 릴리스 태그를 확인합니다.'); say('B', 'tool', 'git describe --tags'); log('B', '시작', 'd1'); },
+    () => {
+      done('d1'); go('B', 'd2', 30); say('B', 'tool', 'docker buildx build apps/api'); item('k1', 'running'); say('B', 'sys', '백그라운드 잡 시작 · buildx 캐시');
+      out('k1', '#1 [internal] load build definition'); out('k1', '#4 importing cache manifest');
+      log('B', '시작 · v0.4.0, 백그라운드 1', 'd2');
+    },
+    () => { prog('d2', 65); out('k1', '#7 [build 3/5] RUN pnpm install --frozen-lockfile'); },
+    () => { out('k1', '#9 exporting cache to client directory'); done('d2'); log('B', '이미지 빌드 완료', 'd2'); go('B', 'd3', 45); say('B', 'tool', 'pnpm --filter @omp/api migrate --dry-run'); log('B', 'dry-run 시작', 'd3'); },
+    () => {
+      fail('d3'); say('B', 'err', 'Migration 2 (add_sessions) failed: table sessions already exists'); log('B', 'dry-run 실패 · Migration 2 충돌', 'd3', 'fail');
+      say('B', 'asst', 'dry-run이 실패했습니다. 원인을 서브에이전트로 확인합니다.');
+      item('p1', 'running'); act('p1', 'Read apps/api/src/database/migrations.ts'); act('p1', 'Bash sqlite3 data/app.db ".schema sessions"');
+      say('B', 'sys', '서브에이전트 생성 · 마이그레이션 계획');
+    },
+    () => {
+      item('p1', 'done', '원인: 기존 테이블 재생성 · 수정안: IF NOT EXISTS'); say('B', 'asst', '마이그레이션 2가 이미 있는 테이블을 다시 만듭니다. IF NOT EXISTS로 고치고 재시도합니다.');
+      say('B', 'tool', 'Edit apps/api/src/database/migrations.ts'); go('B', 'd3', 50); log('B', '재시도 · 2회차', 'd3', 'warn');
+    },
+    () => {
+      done('d3'); log('B', 'dry-run 통과 · 2회차', 'd3', 'ok'); item('k1', 'done'); go('B', 'd4', 35); say('B', 'asst', 'dry-run이 통과했습니다. E2E 스모크를 실행합니다.');
+      item('k2', 'running'); out('k2', 'Local: http://localhost:4173/'); item('p2', 'running'); act('p2', 'Bash playwright test smoke --list'); act('p2', 'Bash playwright test smoke -g health');
+      say('B', 'tool', 'playwright test e2e/smoke.spec.ts'); log('B', '시작 · 서브에이전트 1, 백그라운드 1', 'd4');
+    },
+    () => { prog('d4', 75); act('p2', 'Bash playwright test smoke -g migrate'); out('k2', 'GET / 200'); out('k2', 'GET /assets/index.js 200'); },
+    () => {
+      item('p2', 'done', '시나리오 3건 통과'); item('k2', 'done'); done('d4'); log('B', '통과', 'd4', 'ok');
+      approval('B', 'd5'); say('B', 'asst', '점검 4개가 통과했습니다. 배포하려면 승인이 필요합니다.'); log('B', '승인 요청 · 사용자 응답 대기', 'd5', 'warn');
+    }
+  ]
+};
+const sessions = () => Object.values(S);
+const runnable = () => sessions().filter(s => !s.paused && !s.waiting && s.si < SCRIPT[s.sid].length);
+const allDone = () => sessions().every(s => !s.waiting && s.si >= SCRIPT[s.sid].length);
+const sessFinished = s => s.si >= SCRIPT[s.sid].length && !s.waiting;
+/* 세션이 끝나면 사용자가 재시작해 둔 잡처럼 아직 도는 하위 작업을 정리한다 */
+const tidy = s => { if (sessFinished(s)) s.items.forEach(id => item(id, 'done', '세션 종료로 정리')); };
+function stepSession(s) {
+  sweep(s.sid); SCRIPT[s.sid][s.si](); s.si++;
+  if (s.si >= SCRIPT[s.sid].length && N[s.at].st === 'approval') s.waiting = true;
+  tidy(s);
+}
+function nudge(k) { jump(k); const e = N[k].el; e.classList.remove('nudge'); void e.offsetWidth; e.classList.add('nudge'); }
+function advance(byUser) {
+  const run = runnable();
+  if (!run.length) {
+    const w = sessions().find(s => s.waiting);
+    if (timer) stop();
+    if (byUser && w) nudge(w.at); else sync();
+    return;
+  }
+  run.forEach(stepSession); sync();
+}
+function startTimer() { timer = setInterval(() => advance(false), 1900); sync(); }
+function stop() { clearInterval(timer); timer = null; sync(); }
+/* 멈춰 있던 세션이 다시 움직일 수 있게 되면 자동 실행을 이어 간다 */
+function kick() { if (autoplay && !timer && runnable().length) startTimer(); }
+function play() {
+  if (timer) { autoplay = false; stop(); return; }
+  if (allDone()) reset();
+  autoplay = true;
+  if (runnable().length) startTimer();
+  advance(true);
+}
+function reset() {
+  clearInterval(timer); timer = null; autoplay = false; sel = null; side = null;
+  for (const k in N) Object.assign(N[k], { st: 'queued', prog: 0, owner: null, attempt: 1, rejected: false });
+  for (const id in I) Object.assign(I[id], { st: 'hidden', c: 0, t: 0, acts: [], result: '', node: null, cut: false });
+  sessions().forEach(s => {
+    Object.assign(s, { at: F[s.wf].kids[0], ctx: 6, cost: 120, si: 0, paused: false, waiting: false, hist: [] });
+    s.$msgs.innerHTML = ''; say(s.sid, 'user', SEED[s.sid]);
+  });
+  logb.innerHTML = ''; $('#lcnt').textContent = '0건';
+  sync(); snapAll();
+}
+
+/* ---------- 중간 개입 ---------- */
+function resolve(sid, ok) {
+  const s = S[sid], k = s.at;
+  if (!s.waiting) return;
+  s.waiting = false; sweep(sid);
+  if (ok) { say(sid, 'user', '승인'); done(k); log('U', '사용자 승인 · 배포 진행 가능', k, 'ok'); say(sid, 'asst', '승인을 확인했습니다. ' + F[s.wf].name + '이 끝났습니다.'); }
+  else { say(sid, 'user', '거부'); N[k].st = 'failed'; N[k].rejected = true; log('U', '사용자 거부 · 배포 중단', k, 'fail'); say(sid, 'asst', '배포를 중단했습니다.'); }
+  tidy(s); sync(); kick();
+}
+function togglePause(sid) {
+  const s = S[sid];
+  s.paused = !s.paused;
+  addMsg(sid, 'sys', s.paused ? '사용자가 일시정지함' : '사용자가 재개함');
+  log('U', SHORT[sid] + (s.paused ? ' 일시정지' : ' 재개'), s.at, s.paused ? 'warn' : '');
+  sync(); if (!s.paused) kick();
+}
+function retryNow(sid) {
+  const s = S[sid], n = N[s.at];
+  if (n.st !== 'failed' || n.rejected || s.si >= SCRIPT[sid].length) return;
+  say(sid, 'user', '지금 재시도해.'); log('U', SHORT[sid] + '에 재시도 지시', s.at, 'warn');
+  stepSession(s); sync();
+}
+const kindName = it => it.kind === 'SA' ? '서브에이전트' : '백그라운드 잡';
+function stopItem(id) {
+  const it = I[id], s = S[it.owner];
+  if (it.st !== 'running') return;
+  it.st = 'stopped'; it.cut = true; it.t1 = s.si - 1; it.result = '사용자가 중단함'; it.acts.push({ k: 'sys', text: '사용자가 중단함' });
+  addMsg(it.owner, 'sys', kindName(it) + ' 중단 · ' + it.name); log('U', kindName(it) + ' 중단 · ' + it.name, s.at, 'warn');
+  sync();
+}
+/* 사용자가 중단한 백그라운드 잡을 다시 띄운다 */
+function restartItem(id) {
+  const it = I[id], s = S[it.owner];
+  if (it.kind !== 'BG' || !it.cut || it.st === 'running' || sessFinished(s)) return;
+  Object.assign(it, { st: 'running', cut: false, fresh: true, t0: s.si, result: '' }); it.acts.push({ k: 'sys', text: '사용자가 재시작함' });
+  addMsg(it.owner, 'sys', '백그라운드 잡 재시작 · ' + it.name); log('U', '백그라운드 잡 재시작 · ' + it.name, s.at);
+  sync();
+}
+function sendSide() {
+  const ta = $('#sdtxt'), v = ta.value.trim();
+  if (!v || !side || ta.disabled) return;
+  ta.value = '';
+  if (side.type === 'S') {
+    const sid = side.id;
+    say(sid, 'user', v); log('U', SHORT[sid] + '에 지시: ' + v, S[sid].at);
+    setTimeout(() => { addMsg(sid, 'sys', '전달됨 · 다음 턴에 반영'); sync(); }, 500);
+  } else {
+    const it = I[side.id];
+    it.acts.push({ k: 'user', text: v });
+    addMsg(it.owner, 'sys', '서브에이전트 ' + it.name + '에 지시 전달'); log('U', '서브에이전트 ' + it.name + '에 지시: ' + v, S[it.owner].at);
+  }
+  sync();
+}
+
+/* ---------- 개입 패널 ---------- */
+function openSide(type, id) {
+  side = { type, id }; sync();
+  /* 고른 대상이 패널에 가리면 보이는 영역 가운데로 옮긴다 */
+  const o = type === 'S' ? S[id] : I[id], sw = sideW(), cx = o.x + o.w / 2, cy = o.y + o.h / 2, sx = cam.x + cx * cam.z, sy = cam.y + cy * cam.z;
+  if (sx > VW - sw - 60 || sx < 60 || sy < 40 || sy > VH - 40) { autoFit = false; flyTo((VW - sw) / 2 - cx * cam.z, VH / 2 - cy * cam.z, cam.z, 380); }
+  applyCam();
+}
+function closeSide() { side = null; sync(); applyCam(); }
+const itemSecs = it => ((it.st === 'running' ? S[it.owner].si : it.t1 + 1) - it.t0) * 6 + 3;
+function renderSide() {
+  if (!side) { sideEl.hidden = true; vp.classList.remove('side-open'); sideSig = ''; return; }
+  sideEl.hidden = false; vp.classList.add('side-open'); vp.style.setProperty('--sw', sideEl.offsetWidth + 'px');
+  let color, av, name, sub, pill, meta, acts, title, rows, ph, canSend, form = true;
+  if (side.type === 'S') {
+    const s = S[side.id], n = N[s.at], f = F[s.wf], its = s.items.map(id => I[id]);
+    pill = sessState(s.sid);
+    const fin = pill[0] === '완료' || n.rejected;
+    color = COLOR[s.sid]; av = s.sid; name = NAME[s.sid]; sub = '세션 · 워크플로우 ' + f.name;
+    meta = [['현재 단계', n.title + ' (' + (n.idx + 1) + '/' + f.kids.length + ') · ' + statusText(n)],
+      ['컨텍스트', s.ctx + '% · ₩' + s.cost.toLocaleString('ko-KR')],
+      ['하위 작업', '서브에이전트 ' + its.filter(i => i.kind === 'SA' && i.st === 'running').length + ' · 백그라운드 ' + its.filter(i => i.kind === 'BG' && i.st === 'running').length]];
+    acts = `<button data-act="pause"${fin ? ' disabled' : ''}>${s.paused ? '재개' : '일시정지'}</button>`
+      + (n.st === 'failed' && !n.rejected ? '<button data-act="retry" class="warn">지금 재시도</button>' : '')
+      + (n.st === 'approval' ? '<button data-act="ok" class="warn">승인</button><button data-act="no" class="bad">거부</button>' : '')
+      + (fin ? '<span class="note">끝난 세션입니다</span>' : '');
+    title = '대화 · ' + s.hist.length + '개';
+    rows = s.hist.map(m => ['m ' + m.role, msgText(m)]);
+    ph = SHORT[s.sid] + '에 지시 보내기 · Enter 전송, Shift+Enter 줄바꿈'; canSend = !fin;
+  } else {
+    /* 서브에이전트는 활동(도구 호출)과 지시, 백그라운드 잡은 출력과 중단·재시작 */
+    const it = I[side.id], sa = it.kind === 'SA', s = S[it.owner], run = it.st === 'running', tools = it.acts.filter(a => a.k === 'tool'), last = tools[tools.length - 1];
+    const again = !sa && it.cut && !run && !sessFinished(s);
+    color = COLOR[it.owner]; av = sa ? '서브' : 'BG'; name = it.name; sub = sa ? '서브에이전트 · ' + it.type : '백그라운드 잡';
+    pill = run ? ['실행 중', 'run'] : it.cut ? ['중단됨', 'bad'] : it.st === 'hidden' ? ['미실행', ''] : ['종료', 'ok'];
+    meta = [['상위 세션', NAME[it.owner] + (it.node ? ' › ' + N[it.node].title : '')], [sa ? '작업' : '명령', it.task],
+      ['진행', it.st === 'hidden' ? '-' : (sa ? '도구 ' + tools.length + '회 · ' : '') + itemSecs(it) + '초' + (run ? ' 경과' : '')]];
+    if (it.result) meta.push(['결과', it.result]);
+    acts = `<button data-act="stop" class="bad"${run ? '' : ' disabled'}>중단</button>` + (again ? '<button data-act="restart">재시작</button>' : '')
+      + (run || again ? '' : '<span class="note">실행 중일 때만 개입할 수 있습니다</span>');
+    title = sa ? '활동 · ' + it.acts.length + '건' : '출력 · ' + it.acts.filter(a => a.k === 'out').length + '줄';
+    rows = it.acts.map(a => a.k === 'tool' ? ['al' + (run && a === last ? ' now' : ''), (run && a === last ? '› ' : '✓ ') + a.text]
+      : a.k === 'out' ? ['al now', a.text] : a.k === 'user' ? ['m user', a.text] : ['m sys', a.text]);
+    if (sa && it.result && !it.cut) rows.push(['m asst', '결과 · ' + it.result]);
+    ph = '서브에이전트에 지시 보내기 · Enter 전송'; canSend = sa && run; form = sa;
+  }
+  const key = side.type + side.id, sig = JSON.stringify([key, name, sub, pill, meta, acts, title, rows, canSend, form]);
+  if (sig === sideSig) return;
+  sideSig = sig;
+  const lg = $('#sdlog'), stick = lg.dataset.key !== key || lg.scrollHeight - lg.scrollTop - lg.clientHeight < 30;
+  sideEl.style.setProperty('--c', color);
+  $('#sdav').textContent = av; $('#sdname').textContent = name; $('#sdsub').textContent = sub;
+  $('#sdpill').textContent = pill[0]; $('#sdpill').className = 'pill ' + pill[1];
+  const dl = $('#sdmeta'); dl.textContent = '';
+  meta.forEach(([k, v]) => { const dt = mk('dt'), dd = mk('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); });
+  $('#sdact').innerHTML = acts; $('#sdlogt').textContent = title;
+  lg.textContent = '';
+  rows.forEach(([cls, text]) => { const d = mk('div', cls); d.textContent = text; lg.appendChild(d); });
+  lg.dataset.key = key; if (stick) lg.scrollTop = lg.scrollHeight;
+  $('#sdform').hidden = !form;   // 백그라운드 잡은 지시를 받지 않으므로 입력창을 숨긴다
+  $('#sdtxt').placeholder = ph; $('#sdtxt').disabled = !canSend; $('#sdsend').disabled = !canSend;
+}
+
+/* ---------- 화면 동기화 ---------- */
+function sessState(sid) {
+  const s = S[sid], n = N[s.at], f = F[s.wf];
+  if (n.st === 'failed') return [n.rejected ? '중단' : '오류', 'bad'];
+  if (n.st === 'approval') return ['승인 대기', 'warn'];
+  if (n.st === 'done' && f.kids.every(k => N[k].st === 'done')) return ['완료', 'ok'];
+  if (s.paused) return ['일시정지', 'hold'];
+  if (n.st === 'running') return ['실행 중', 'run'];
+  return ['대기', ''];
+}
+function statusText(n) {
+  const att = n.attempt > 1 ? ' · ' + n.attempt + '회차' : '', hold = S[F[n.wf].sess].paused;
+  return n.st === 'queued' ? '대기' : n.st === 'running' ? (hold ? '일시정지' : '실행 중') + ' · ' + n.prog + '%' + att : n.st === 'done' ? '완료' + att : n.st === 'approval' ? '승인 대기' : n.rejected ? '거부됨' : '실패 · 재시도 대기';
+}
+function sync() {
+  const ns = Object.values(N), its = Object.values(I), ss = sessions();
+  ns.forEach(n => {
+    const owned = n.owner && n.st !== 'done';
+    n.el.className = 'node st-' + n.st + (owned ? ' owned' : '') + (S[F[n.wf].sess].paused ? ' held' : '') + (sel === n.key ? ' sel' : '');
+    if (owned) { n.el.style.setProperty('--own', COLOR[n.owner]); n.$tag.textContent = NAME[n.owner]; }
+    n.$pg.style.width = n.prog + '%'; n.$stx.textContent = statusText(n);
+    const need = n.st === 'approval';
+    if (need !== !!n.btn) { n.btn = need; n.$acts.innerHTML = need ? '<button data-ok="1">승인</button><button data-ok="0">거부</button>' : ''; }
+  });
+  L.forEach(l => {
+    const a = N[l.a], b = N[l.b];
+    l.p.setAttribute('class', 'link' + (a.st === 'done' && (b.st === 'running' || b.st === 'approval') ? ' live' : a.st === 'done' ? ' passed' : '') + (sel && (sel === l.a || sel === l.b) ? ' hi' : ''));
+  });
+  FRAMES.forEach(f => {
+    const ks = f.kids.map(k => N[k]), d = ks.filter(n => n.st === 'done').length;
+    const st = ks.some(n => n.st === 'failed') ? ['실패', 'bad'] : ks.some(n => n.st === 'approval') ? ['승인 대기', 'warn'] : d === ks.length ? ['완료', 'ok'] : S[f.sess].paused ? ['일시정지', 'warn'] : ks.some(n => n.st === 'running') || d ? ['실행 중', 'run'] : ['대기', ''];
+    f.$prog.textContent = d + '/' + ks.length; f.$bar.style.width = d / ks.length * 100 + '%'; f.$st.textContent = st[0]; f.$st.className = 'fst chip ' + st[1];
+  });
+  ss.forEach(s => {
+    const sid = s.sid, n = N[s.at], f = F[s.wf], [t, c] = sessState(sid);
+    s.$pill.textContent = t; s.$pill.className = 'pill ' + c;
+    s.$loc.textContent = f.name + ' › ' + n.title + ' (' + (n.idx + 1) + '/' + f.kids.length + ')';
+    s.$ctx.style.width = s.ctx + '%'; s.$ctxv.textContent = '컨텍스트 ' + s.ctx + '%'; s.$cost.textContent = '₩' + s.cost.toLocaleString('ko-KR');
+    s.el.classList.toggle('picked', !!side && side.type === 'S' && side.id === sid);
+    AV[sid].classList.toggle('follow', follow === sid);
+    ['SA', 'BG'].forEach(kind => {
+      const sa = kind === 'SA', vis = s.items.map(id => I[id]).filter(it => it.kind === kind && isVis(it));
+      vis.forEach((it, i) => { it.t = i * (sa ? SAW + 10 : 34); if (it.fresh) { it.c = it.t; it.fresh = false; } });
+      const run = vis.filter(it => it.st === 'running').length;
+      s.$col[kind].innerHTML = (sa ? '서브에이전트' : '백그라운드 잡') + '<b>' + run + '</b>' + (sa && run > 1 ? '<span class="par">병렬 실행</span>' : '');
+      s.$col[kind].classList.toggle('zero', !vis.length);
+    });
+    s.sig = '';
+  });
+  its.forEach(it => {
+    const sa = it.kind === 'SA', run = it.st === 'running';
+    it.el.className = 'it ' + (sa ? 'sa ' : 'bg ') + it.st + (side && side.type === 'I' && side.id === it.id ? ' picked' : '');
+    if (!sa) { it.$st.textContent = it.st === 'done' ? '종료' : it.st === 'stopped' ? '중단' : ''; return; }
+    if (it.st === 'hidden') return;
+    /* 최근 도구 호출 3건: 끝난 호출은 ✓, 진행 중인 마지막 호출은 › */
+    const tools = it.acts.filter(a => a.k === 'tool'), shown = tools.slice(-3);
+    it.$acts.textContent = '';
+    shown.forEach((a, i) => { const now = run && i === shown.length - 1, d = mk('div', now ? 'now' : 'ok'); d.textContent = (now ? '› ' : '✓ ') + a.text; it.$acts.appendChild(d); });
+    it.$st.textContent = run ? '도구 ' + tools.length + '회 · ' + itemSecs(it) + '초 경과' : '결과 · ' + it.result + ' (' + itemSecs(it) + '초)';
+  });
+  $('#kpis').innerHTML = [
+    ['완료 단계', ns.filter(n => n.st === 'done').length + '/' + ns.length], ['실행 단계', ns.filter(n => n.st === 'running').length],
+    ['세션 · 워크플로우', ss.length], ['서브에이전트', its.filter(it => it.kind === 'SA' && it.st === 'running').length],
+    ['백그라운드', its.filter(it => it.kind === 'BG' && it.st === 'running').length]
+  ].map(([k, v]) => `<span class="chip">${k}<b>${v}</b></span>`).join('');
+  const bad = ns.find(n => n.st === 'failed'), ap = ns.find(n => n.st === 'approval'), al = $('#alert');
+  if (bad || ap) { al.hidden = false; al.className = 'chip alert ' + (bad ? 'fail' : 'warn'); al.textContent = (bad ? (bad.rejected ? '거부 1' : '실패 1') : '승인 대기 1') + ' · 이동'; al.dataset.key = (bad || ap).key; }
+  else al.hidden = true;
+  $('#play').textContent = timer ? '일시정지' : allDone() ? '다시 실행' : !runnable().length && ss.some(s => s.waiting) ? '승인 대기' : '실행';
+  $('#stepv').textContent = ss.map(s => s.sid + ' ' + s.si + '/' + SCRIPT[s.sid].length).join(' · ');
+  if (mmB) miniStatic();
+  renderSide();
+}
+
+/* ---------- 입력 ---------- */
+vp.addEventListener('wheel', e => {
+  if (e.target.closest('#side')) return;
+  const sc = e.target.closest('.scrolly');
+  if (sc && !e.ctrlKey && sc.scrollHeight > sc.clientHeight) return;
+  e.preventDefault();
+  const r = vp.getBoundingClientRect(), z = clamp(cam.z * Math.exp(-e.deltaY * .0015), .2, 2.5);
+  const mx = follow ? cxv() : e.clientX - r.left, my = follow ? VH / 2 : e.clientY - r.top;
+  camTween = null; autoFit = false;
+  cam.x = mx - (mx - cam.x) * (z / cam.z); cam.y = my - (my - cam.y) * (z / cam.z); cam.z = z; applyCam();
+}, { passive: false });
+vp.addEventListener('pointerdown', e => {
+  if (e.button !== 0 && e.button !== 1) return;
+  if (e.target.closest('.node,.sess,.it,.logp,.fh,#hud,#dock,#side')) return;
+  e.preventDefault();
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) ae.blur();
+  let lx = e.clientX, ly = e.clientY, moved = false; camTween = null;
+  vp.classList.add('panning');
+  const mv = ev => {
+    cam.x += ev.clientX - lx; cam.y += ev.clientY - ly; lx = ev.clientX; ly = ev.clientY; moved = true; autoFit = false;
+    if (follow) { follow = null; sync(); }
+    applyCam();
+  };
+  const up = () => {
+    vp.classList.remove('panning'); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+    if (!moved && (sel || side)) { sel = null; closeSide(); }   // 빈 곳을 누르면 선택과 패널을 닫는다
+  };
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+});
+objs.addEventListener('click', e => {
+  const b = e.target.closest('button[data-ok]');
+  if (b) resolve(N[b.closest('.node').dataset.key].owner, b.dataset.ok === '1');
+});
+$('#sdact').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if (!b || !side) return;
+  const a = b.dataset.act;
+  if (side.type === 'I') { if (a === 'stop') stopItem(side.id); else if (a === 'restart') restartItem(side.id); return; }
+  if (a === 'pause') togglePause(side.id); else if (a === 'retry') retryNow(side.id); else resolve(side.id, a === 'ok');
+});
+$('#sdform').addEventListener('submit', e => { e.preventDefault(); sendSide(); });
+$('#sdtxt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendSide(); } });
+$('#sdx').addEventListener('click', closeSide);
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { follow = null; sel = null; closeSide(); return; }
+  if (e.target.closest('input,textarea,[role="button"]')) return;
+  if (e.code === 'Space') { e.preventDefault(); play(); }
+  else if (e.key === '1') fit();
+  else if (e.key === '+' || e.key === '=') zoomBy(1.25);
+  else if (e.key === '-') zoomBy(.8);
+});
+window.addEventListener('resize', () => { measure(); if (autoFit) { autoLayout(); home(); } else applyCam(); });
+$('#play').addEventListener('click', play);
+$('#step').addEventListener('click', () => { if (timer) { autoplay = false; stop(); } advance(true); });
+$('#reset').addEventListener('click', reset);
+$('#alert').addEventListener('click', e => jump(e.currentTarget.dataset.key));
+$('#zo').addEventListener('click', () => zoomBy(.8));
+$('#zi').addEventListener('click', () => zoomBy(1.25));
+$('#zv').addEventListener('click', () => zoomBy(1 / cam.z, cxv(), VH / 2, 260));
+$('#zf').addEventListener('click', () => fit());
+$('#al').addEventListener('click', () => { autoLayout(); fit(); });
+$('#pin').addEventListener('click', e => {
+  pinned = !pinned; e.currentTarget.classList.toggle('on', pinned);
+  LOGP.el.classList.toggle('pinned', pinned); $('#hint').hidden = pinned;
+  if (pinned) { ['left', 'top', 'width', 'height', 'zIndex'].forEach(k => { LOGP.el.style[k] = ''; }); $('#dock').appendChild(LOGP.el); }
+  else { objs.appendChild(LOGP.el); LOGP.el.style.width = LOGP.w + 'px'; LOGP.el.style.height = LOGP.h + 'px'; place(LOGP); }
+  miniStatic(); applyCam();
+});
+
+/* ---------- 시작: 매달린 모습이 바로 보이도록 2단계 진행한 상태로 연다 ---------- */
+buildMini(); reset(); measure(); autoLayout(); advance(false); advance(false); snapAll(); home();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>omp-live-map 도메인 CRUD 노드 그래프</title>
+<style>
+:root{--bg:#1c1c1c;--panel:#252525;--card:#2c2c2c;--bd:#3a3a3a;--fg:#e6e6e6;--mut:#a3a3a3;--dim:#767676;
+  --ui:#4ade80;--sys:#60a5fa;--part:#fbbf24;--gap:#f87171;--req:#c084fc;--na:#4b4b4b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 Pretendard,"Malgun Gothic",system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:12px 20px;border-bottom:1px solid #333;display:flex;gap:14px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:var(--bg);z-index:2}
+header h1{font-size:16px;margin:0;font-weight:700}
+.sum{color:var(--mut);font-size:12px}
+.sum b{color:var(--fg)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px;border:1px solid}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+button.f{background:#2f2f2f;border:1px solid #484848;color:var(--fg);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer}
+button.f:hover{background:#3a3a3a}
+button.f.on{border-color:#0d99ff;background:#1d3a52;color:#fff}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+#wrap{overflow:auto;padding:12px 16px;border-right:1px solid #333}
+#wrap svg{width:100%;min-width:820px;height:auto;display:block}
+aside{position:sticky;top:58px;padding:16px;max-height:calc(100vh - 58px);overflow:auto;background:var(--panel)}
+aside h2{font-size:15px;margin:0 0 4px}
+aside .role{color:var(--mut);font-size:12px;margin-bottom:12px}
+.op{display:grid;grid-template-columns:34px 1fr;gap:8px;padding:9px 0;border-top:1px solid #333}
+.op .k{font-weight:700;font-size:15px;text-align:center}
+.chip{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid;margin-right:6px}
+.op .ev{color:var(--mut);font-size:12px;margin-top:3px}
+.hint{color:var(--mut);font-size:12px;line-height:1.6}
+.gapl{margin:8px 0 0;padding:0;list-style:none}
+.gapl li{padding:6px 0;border-top:1px solid #333;font-size:12px;cursor:pointer}
+.gapl li:hover{color:#fff}
+.gapl b{color:var(--gap)}
+section.tbl{padding:18px 20px 40px;border-top:1px solid #333}
+section.tbl h2{font-size:14px;margin:0 0 10px}
+table{border-collapse:collapse;width:100%;max-width:1180px;font-size:12px}
+th,td{border-bottom:1px solid #333;padding:7px 8px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600}
+td.c{text-align:center;font-weight:700;width:64px}
+tr.row{cursor:pointer}
+tr.row:hover td{background:#2a2a2a}
+tr.row.sel td{background:#1d3a52}
+.note{color:var(--dim);font-size:11px;margin-top:10px;max-width:1040px}
+@media (max-width:1100px){
+  header{position:static}
+  main{grid-template-columns:minmax(0,1fr)}
+  #wrap{border-right:0}
+  aside{position:static;max-height:360px;border-top:1px solid #333}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>도메인 CRUD 노드 그래프</h1>
+  <span class="sum" id="sum"></span>
+  <div class="legend">
+    <span><i style="background:rgba(74,222,128,.25);border-color:var(--ui)"></i>사용: UI로 직접 수행</span>
+    <span><i style="background:rgba(96,165,250,.25);border-color:var(--sys)"></i>자동: 스크립트·시스템</span>
+    <span><i style="background:rgba(251,191,36,.25);border-color:var(--part)"></i>일부: 제한적</span>
+    <span><i style="background:rgba(248,113,113,.25);border-color:var(--gap)"></i>없음: UI 누락</span>
+    <span><i style="background:rgba(192,132,252,.25);border-color:var(--req)"></i>신규: 추가 요구, UI 없음</span>
+    <span><i style="background:rgba(75,75,75,.4);border-color:var(--na)"></i>해당 없음</span>
+  </div>
+  <div class="filters" id="filters"></div>
+</header>
+
+<main>
+  <div id="wrap"><svg id="g" viewBox="0 -130 1200 830" role="img" aria-label="도메인 노드 그래프"></svg></div>
+  <aside id="aside"></aside>
+</main>
+
+<section class="tbl">
+  <h2>엔티티 × CRUD 매트릭스</h2>
+  <table>
+    <thead><tr><th>엔티티</th><th>그룹</th><th class="c">C 생성</th><th class="c">R 조회</th><th class="c">U 변경</th><th class="c">D 삭제</th><th>UI 없음(누락+신규)</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table>
+  <div class="note">근거: 확정 UI 목업 <code>docs/control-canvas-mockup.html</code>의 DOM·스크립트(버튼 id, data-act, 상수 정의). 목업 시나리오 값(세션 A/B 등)은 예시이며, 여기 분류는 UI에서 확인되는 동작 기준이다. "없음"은 목업에 해당 동작이 없다는 뜻이지 제품 요구가 없다는 뜻이 아니다. "신규"는 추가 요구한 CRUD(하네스·에이전트 프로필·워크플로우, 단계 편집은 워크플로우에 포함)이며, 관계는 하네스 1 : 에이전트 프로필 1 : 워크플로우 N.</div>
+</section>
+
+<script>
+(() => {
+'use strict';
+/* ---------- 표시 규칙 ---------- */
+const ST = {
+  ui:   { c: '#4ade80', s: '●', t: '사용' },
+  sys:  { c: '#60a5fa', s: '◆', t: '자동' },
+  part: { c: '#fbbf24', s: '◐', t: '일부' },
+  gap:  { c: '#f87171', s: '✕', t: '없음' },
+  req:  { c: '#c084fc', s: '+', t: '신규' },
+  na:   { c: '#6b6b6b', s: '–', t: '해당 없음' }
+};
+const GR = {
+  actor: { n: '행위자',           c: '#e6e6e6' },
+  agent: { n: '에이전트 설정',    c: '#fb923c' },
+  run:   { n: '실행·세션',        c: '#a78bfa' },
+  wf:    { n: '워크플로우',       c: '#2dd4bf' },
+  ctl:   { n: '개입·승인',        c: '#f472b6' },
+  exec:  { n: '실행 주체',        c: '#60a5fa' },
+  obs:   { n: '관찰',            c: '#94a3b8' },
+  ui:    { n: 'UI 상태(비도메인)', c: '#6b7280' }
+};
+const OPS = { C: '생성', R: '조회', U: '변경', D: '삭제' };
+const W = 210, H = 120;
+
+/* ---------- 엔티티 (확정 UI에서 식별) ----------
+   ops: 각 CRUD 동작의 [상태, 근거]. 근거는 목업의 실제 버튼·함수에서 가져왔다. */
+const NODES = [
+  { id: 'harness', name: '하네스', g: 'agent', x: 30, y: -110, role: '프로필과 1:1',
+    ops: {
+      C: ['req', '신규 요구 · 확정 UI에 생성 화면 없음'],
+      R: ['req', '신규 요구 · 확정 UI에 조회 화면 없음'],
+      U: ['req', '신규 요구 · 확정 UI에 편집 화면 없음'],
+      D: ['req', '신규 요구 · 확정 UI에 삭제 동작 없음']
+    } },
+  { id: 'profile', name: '에이전트 프로필', g: 'agent', x: 340, y: -110, role: '워크플로우 N개',
+    ops: {
+      C: ['req', '신규 요구 · 확정 UI에 생성 화면 없음'],
+      R: ['req', '신규 요구 · 확정 UI에 조회 화면 없음'],
+      U: ['req', '신규 요구 · 확정 UI에 편집 화면 없음'],
+      D: ['req', '신규 요구 · 확정 UI에 삭제 동작 없음']
+    } },
+  { id: 'ui', name: '캔버스 뷰 상태', g: 'ui', x: 30, y: 60, role: '화면 상태 · 영속 아님',
+    ops: {
+      C: ['na', '해당 없음 (영속 데이터 아님)'],
+      R: ['ui', '미니맵·줌 표시 (#mm, #zv)'],
+      U: ['ui', '줌(#zo/#zi), 전체 보기(#zf), 자동 배치(#al), 로그 고정(#pin), 카드 드래그'],
+      D: ['na', '해당 없음']
+    } },
+  { id: 'run', name: '실행 제어', g: 'run', x: 340, y: 60, role: '재생·진행 제어',
+    ops: {
+      C: ['ui', '실행 버튼 (#play) 으로 재생 시작'],
+      R: ['ui', '상단 진행 표시 (#stepv, 세션별 i/n)'],
+      U: ['ui', '일시정지 (#play 토글), 한 단계 (#step)'],
+      D: ['part', '초기화 (#reset) 로 전체 상태만 리셋 · 개별 삭제 없음']
+    } },
+  { id: 'wf', name: '워크플로우', g: 'wf', x: 650, y: 60, role: '단계 편집 포함 · 세션 1:1',
+    ops: {
+      C: ['req', '신규 요구 · 목업은 FRAMES 상수로 정의'],
+      R: ['ui', '레인 헤더 워크플로우명 (.fwn)'],
+      U: ['req', '신규 요구 · 목업에 이름·단계 편집 UI 없음'],
+      D: ['req', '신규 요구 · 목업에 삭제 UI 없음']
+    } },
+  { id: 'user', name: '사용자', g: 'actor', x: 30, y: 230, role: '사람', ops: null },
+  { id: 'sess', name: '세션', g: 'run', x: 340, y: 230, role: '워크플로우 1개 보유 · 대화',
+    ops: {
+      C: ['gap', 'UI 없음 · SESSIONS 상수로 정의 (레인 추가는 코드 수정)'],
+      R: ['ui', '세션 카드: 현재 단계, 상태 칩, 컨텍스트·비용, 메시지'],
+      U: ['ui', '지시 보내기 (#sdsend), 일시정지/재개, 지금 재시도, 승인/거부 (단계 경유)'],
+      D: ['gap', '종료·아카이브 UI 없음']
+    } },
+  { id: 'step', name: '단계', g: 'wf', x: 650, y: 230, role: '워크플로우 단계 (노드)',
+    ops: {
+      C: ['req', '신규 요구 · 워크플로우 CRUD에 포함 (단계 추가) · 목업은 NODE_DEF 상수'],
+      R: ['ui', '단계 카드 (상태·종류), 로그 줄 클릭 시 이동'],
+      U: ['req', '신규 요구 · 워크플로우 CRUD에 포함 (단계 편집) · 목업에는 자동 상태 전이와 "지금 재시도"만 있음'],
+      D: ['req', '신규 요구 · 워크플로우 CRUD에 포함 (단계 제거)']
+    } },
+  { id: 'art', name: '산출물 슬롯', g: 'wf', x: 960, y: 230, role: '단계 입출력 타입',
+    ops: {
+      C: ['part', '단계 완료 시 out 타입으로만 표시 · 실제 산출물 미모델'],
+      R: ['ui', '노드 in/out 슬롯 라벨과 색 범례'],
+      U: ['gap', '없음'],
+      D: ['gap', '없음']
+    } },
+  { id: 'ctl', name: '개입·지시', g: 'ctl', x: 30, y: 400, role: '사용자가 내리는 명령',
+    ops: {
+      C: ['ui', '지시 보내기 (세션·서브에이전트), 승인/거부, 일시정지, 중단, 잡 재시작, 재시도'],
+      R: ['ui', '패널 로그와 사용자 말풍선, 이벤트 로그의 U 줄'],
+      U: ['gap', '보낸 지시 수정 없음 (기록 불변)'],
+      D: ['gap', '지시 철회·취소 없음']
+    } },
+  { id: 'appr', name: '승인 요청', g: 'ctl', x: 960, y: 400, role: '단계 승인 게이트',
+    ops: {
+      C: ['sys', '게이트 단계(배포 승인 d5)가 approval 상태 진입 시 자동 생성'],
+      R: ['ui', '상단 "승인 대기 N" 칩, 단계 노드 버튼'],
+      U: ['ui', '승인 / 거부 → 단계 완료 또는 중단 (resolve)'],
+      D: ['gap', '만료·취소 없음']
+    } },
+  { id: 'sa', name: '서브에이전트', g: 'exec', x: 340, y: 570, role: '세션 소속 · 병렬 작업',
+    ops: {
+      C: ['sys', '세션 스크립트가 시작 (ITEM_DEF) · UI 생성 없음'],
+      R: ['ui', '카드: 최근 도구 호출 3건·결과, 패널 전체 출력'],
+      U: ['ui', '지시 보내기, 중단 (stop) · 실행 중일 때만 · 재시작 없음'],
+      D: ['gap', '제거 UI 없음 (완료 항목은 목록에 남음)']
+    } },
+  { id: 'bg', name: '백그라운드 잡', g: 'exec', x: 650, y: 570, role: '세션 소속 · 장기 프로세스',
+    ops: {
+      C: ['sys', '세션 스크립트가 시작 · UI 생성 없음'],
+      R: ['ui', '상태 칩 (종료/중단), 패널 출력'],
+      U: ['ui', '중단 (stop), 중단된 잡 재시작 (restart) · 지시 입력 없음'],
+      D: ['gap', '제거 UI 없음']
+    } },
+  { id: 'msg', name: '대화 메시지', g: 'obs', x: 30, y: 570, role: '세션 대화 한 줄',
+    ops: {
+      C: ['ui', '사용자 지시 전송 시 생성 · 시스템 줄은 자동 추가'],
+      R: ['ui', '세션 카드 메시지 목록, 패널 로그'],
+      U: ['gap', '수정 없음'],
+      D: ['gap', '삭제 없음']
+    } },
+  { id: 'log', name: '이벤트 로그', g: 'obs', x: 960, y: 570, role: '실행 기록 (append-only)',
+    ops: {
+      C: ['sys', '단계·개입 발생 시 자동 기록 (log)'],
+      R: ['ui', '로그 패널 (최신 위), 줄 클릭 시 단계 이동, 로그 고정'],
+      U: ['gap', '없음 · append-only 의도면 정상, 확인 필요'],
+      D: ['part', '초기화 시 전체 삭제만']
+    } }
+];
+const BY = Object.fromEntries(NODES.map(n => [n.id, n]));
+
+/* ---------- 관계 ---------- */
+const EDGES = [
+  { a: 'harness', b: 'profile', fa: 'r', tb: 'l', label: '1 : 1' },
+  { a: 'profile', b: 'wf', fa: 'r', tb: 't', label: '1 : N' },
+  { a: 'user', b: 'run',  fa: 'r', tb: 'l', label: '실행·한 단계·일시정지' },
+  { a: 'user', b: 'ui',   fa: 't', tb: 'b', label: '줌·배치·추적' },
+  { a: 'user', b: 'ctl',  fa: 'b', tb: 't', label: '지시·승인·중단' },
+  { a: 'ctl',  b: 'sess', fa: 'r', tb: 'l', label: '지시·일시정지·재시도' },
+  { a: 'ctl',  b: 'appr', fa: 'r', tb: 'l', label: '승인·거부 (U)', lx: 300, ly: 460 },
+  { a: 'run',  b: 'sess', fa: 'b', tb: 't', label: '단계 진행 구동' },
+  { a: 'sess', b: 'wf',   fa: 'r', tb: 'l', label: '1:1 실행' },
+  { a: 'wf',   b: 'step', fa: 'b', tb: 't', label: '포함 1:N' },
+  { a: 'sess', b: 'step', fa: 'r', tb: 'l', label: '현재 단계 매달림', dash: true },
+  { a: 'step', b: 'art',  fa: 'r', tb: 'l', label: 'out → in 슬롯' },
+  { a: 'step', b: 'appr', fa: 'b', tb: 'l', label: '승인 게이트' },
+  { a: 'appr', b: 'log',  fa: 'b', tb: 't', label: '기록' },
+  { a: 'sess', b: 'sa',   fa: 'b', tb: 't', label: 'spawn 1:N', dash: true, ly: 540 },
+  { a: 'sess', b: 'bg',   fa: 'b', tb: 't', label: 'spawn 1:N', dash: true, lx: 715, ly: 535 },
+  { a: 'ctl',  b: 'msg',  fa: 'b', tb: 't', label: '지시 → 대화 줄' }
+];
+
+/* ---------- 상태 ---------- */
+let filt = 'all', selId = null;
+const hasGap = n => n.ops && Object.values(n.ops).some(o => o[0] === 'gap' || o[0] === 'req');
+const dimmed = n => {
+  if (filt === 'all') return false;
+  if (filt === 'gap') return !hasGap(n);
+  return n.g !== filt;
+};
+
+/* ---------- 그래프 ---------- */
+const anchor = (n, s) => s === 'r' ? [n.x + W, n.y + H / 2] : s === 'l' ? [n.x, n.y + H / 2] : s === 't' ? [n.x + W / 2, n.y] : [n.x + W / 2, n.y + H];
+function edgePath(e) {
+  const A = BY[e.a], B = BY[e.b], p = anchor(A, e.fa), q = anchor(B, e.tb);
+  const horiz = e.fa === 'r' || e.fa === 'l';
+  const k = horiz ? Math.max(20, Math.abs(q[0] - p[0]) * .5) : Math.max(20, Math.abs(q[1] - p[1]) * .5);
+  const c = (pt, s, sign) => s === 'r' ? [pt[0] + sign * k, pt[1]] : s === 'l' ? [pt[0] - sign * k, pt[1]] : s === 't' ? [pt[0], pt[1] - sign * k] : [pt[0], pt[1] + sign * k];
+  const c1 = c(p, e.fa, 1), c2 = c(q, e.tb, 1);
+  return { d: `M${p[0]} ${p[1]}C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${q[0]} ${q[1]}`, mx: e.lx ?? (p[0] + q[0]) / 2, my: e.ly ?? (p[1] + q[1]) / 2 };
+}
+function nodeSvg(n) {
+  const g = GR[n.g], dm = dimmed(n), sel = selId === n.id;
+  let s = `<g class="node" data-id="${n.id}" transform="translate(${n.x},${n.y})" opacity="${dm ? .22 : 1}" style="cursor:pointer">`;
+  s += `<rect width="${W}" height="${H}" rx="10" fill="#2c2c2c" stroke="${g.c}" stroke-width="${sel ? 3 : 1.5}"/>`;
+  s += `<text x="12" y="23" fill="#fff" font-size="14" font-weight="700">${n.name}</text>`;
+  s += `<text x="12" y="42" fill="${g.c}" font-size="11">${g.n} · ${n.role}</text>`;
+  if (n.ops) {
+    ['C', 'R', 'U', 'D'].forEach((k, i) => {
+      const [st] = n.ops[k], cfg = ST[st], x = 12 + i * 47;
+      s += `<rect x="${x}" y="${H - 34}" width="41" height="24" rx="5" fill="${cfg.c}" fill-opacity=".18" stroke="${cfg.c}" stroke-width="1"/>`;
+      s += `<text x="${x + 20.5}" y="${H - 18}" text-anchor="middle" fill="${cfg.c}" font-size="12" font-weight="700">${k} ${cfg.s}</text>`;
+    });
+  } else {
+    s += `<text x="${W / 2}" y="${H - 34}" text-anchor="middle" fill="#aaa" font-size="12">행위자 (CRUD 대상 아님)</text>`;
+  }
+  return s + '</g>';
+}
+function renderGraph() {
+  const defs = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a8a8a"/></marker></defs>`;
+  const labels = [];
+  const edges = EDGES.map(e => {
+    const p = edgePath(e), dm = dimmed(BY[e.a]) && dimmed(BY[e.b]);
+    return `<g opacity="${dm ? .15 : 1}"><path d="${p.d}" fill="none" stroke="#8a8a8a" stroke-width="1.6"${e.dash ? ' stroke-dasharray="5 4"' : ''} marker-end="url(#arr)"/>`
+      + `</g>`;
+  }).join('');
+  EDGES.forEach(e => {
+    const p = edgePath(e), dm = dimmed(BY[e.a]) && dimmed(BY[e.b]);
+    labels.push(`<text opacity="${dm ? .15 : 1}" x="${p.mx}" y="${p.my - 5}" text-anchor="middle" class="elab" fill="#cfcfcf" font-size="11" stroke="#1c1c1c" stroke-width="4" paint-order="stroke" pointer-events="none">${e.label}</text>`);
+  });
+  document.getElementById('g').innerHTML = defs + edges + NODES.map(nodeSvg).join('') + labels.join('');
+}
+
+/* ---------- 집계 ---------- */
+function counts() {
+  let cells = 0, gaps = 0, parts = 0, reqs = 0;
+  NODES.forEach(n => n.ops && Object.values(n.ops).forEach(([st]) => { cells++; if (st === 'gap') gaps++; if (st === 'part') parts++; if (st === 'req') reqs++; }));
+  return { cells, gaps, parts, reqs };
+}
+function renderSummary() {
+  const c = counts();
+  document.getElementById('sum').innerHTML = `엔티티 <b>${NODES.filter(n => n.ops).length}</b> · CRUD 셀 <b>${c.cells}</b> · 없음 <b style="color:var(--gap)">${c.gaps}</b> · 일부 <b style="color:var(--part)">${c.parts}</b> · 신규 <b style="color:var(--req)">${c.reqs}</b>`;
+}
+
+/* ---------- 필터 ---------- */
+const FILTERS = [['all', '전체'], ['gap', 'UI 없는 동작만'], ...Object.entries(GR).filter(([k]) => k !== 'actor').map(([k, v]) => [k, v.n])];
+function renderFilters() {
+  const box = document.getElementById('filters');
+  box.innerHTML = '';
+  FILTERS.forEach(([k, label]) => {
+    const b = document.createElement('button');
+    b.className = 'f' + (filt === k ? ' on' : '');
+    b.textContent = label;
+    b.addEventListener('click', () => { filt = filt === k && k !== 'all' ? 'all' : k; renderAll(); });
+    box.appendChild(b);
+  });
+}
+
+/* ---------- 상세 패널 ---------- */
+function renderAside() {
+  const el = document.getElementById('aside');
+  if (!selId) {
+    const rows = [];
+    NODES.forEach(n => n.ops && ['C', 'R', 'U', 'D'].forEach(k => {
+      const [st, ev] = n.ops[k];
+      if (st === 'gap' || st === 'req') rows.push(`<li data-id="${n.id}"><b style="color:${ST[st].c}">${n.name}</b> · ${k} ${OPS[k]}<br><span style="color:var(--mut)">${ev}</span></li>`);
+    }));
+    el.innerHTML = `<h2>UI에 없는 동작</h2><div class="hint">노드를 누르면 CRUD 근거를 볼 수 있습니다. 아래는 UI에 동작이 없는 항목(${rows.length}건)입니다.</div><ul class="gapl">${rows.join('')}</ul>`;
+    return;
+  }
+  const n = BY[selId], g = GR[n.g];
+  let html = `<h2>${n.name}</h2><div class="role" style="color:${g.c}">${g.n} · ${n.role}</div>`;
+  if (n.ops) {
+    ['C', 'R', 'U', 'D'].forEach(k => {
+      const [st, ev] = n.ops[k], cfg = ST[st];
+      html += `<div class="op"><div class="k" style="color:${cfg.c}">${k}</div><div><span class="chip" style="color:${cfg.c};border-color:${cfg.c}">${cfg.t}</span><b>${OPS[k]}</b><div class="ev">${ev}</div></div></div>`;
+    });
+  } else {
+    html += `<div class="hint">행위자입니다. CRUD 대상이 아니라 관계선으로만 연결됩니다.</div>`;
+  }
+  const rel = EDGES.filter(e => e.a === n.id || e.b === n.id).map(e => {
+    const other = BY[e.a === n.id ? e.b : e.a], dir = e.a === n.id ? '→' : '←';
+    return `<li data-id="${other.id}">${dir} <b>${other.name}</b> · ${e.label}</li>`;
+  }).join('');
+  html += `<div class="op" style="grid-template-columns:1fr"><div><b>관계</b><ul class="gapl">${rel}</ul></div></div>`;
+  el.innerHTML = html + `<div class="hint" style="margin-top:8px"><a href="#" id="clr" style="color:var(--mut)">선택 해제</a></div>`;
+}
+
+/* ---------- 매트릭스 ---------- */
+function renderTable() {
+  const tb = document.getElementById('tb');
+  tb.innerHTML = NODES.filter(n => n.ops).map(n => {
+    const cells = ['C', 'R', 'U', 'D'].map(k => {
+      const [st, ev] = n.ops[k], cfg = ST[st];
+      return `<td class="c" style="color:${cfg.c}" title="${k} ${OPS[k]}: ${ev}">${cfg.s}</td>`;
+    }).join('');
+    const gaps = Object.values(n.ops).filter(o => o[0] === 'gap' || o[0] === 'req').length;
+    return `<tr class="row${selId === n.id ? ' sel' : ''}" data-id="${n.id}"><td>${n.name}</td><td style="color:${GR[n.g].c}">${GR[n.g].n}</td>${cells}<td style="color:${gaps ? 'var(--gap)' : 'var(--mut)'}">${gaps}</td></tr>`;
+  }).join('');
+}
+
+function renderAll() {
+  renderFilters(); renderGraph(); renderSummary(); renderAside(); renderTable();
+}
+
+/* ---------- 이벤트 ---------- */
+document.getElementById('g').addEventListener('click', e => {
+  const g = e.target.closest('.node'); if (!g) return;
+  selId = selId === g.dataset.id ? null : g.dataset.id; renderAll();
+});
+document.getElementById('aside').addEventListener('click', e => {
+  if (e.target.id === 'clr') { e.preventDefault(); selId = null; renderAll(); return; }
+  const li = e.target.closest('li[data-id]'); if (li) { selId = li.dataset.id; renderAll(); }
+});
+document.getElementById('tb').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+  selId = selId === tr.dataset.id ? null : tr.dataset.id; renderAll();
+});
+
+renderAll();
+})();
+</script>
+</body>
+</html>
