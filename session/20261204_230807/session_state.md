@@ -4,7 +4,7 @@
 - Repo: 저장소 루트 (worktree, 경로는 상대경로만 기록)
 - Branch: redesign/from-scratch
 - Started: 2026-12-04
-- Updated: 2026-12-04 23:58
+- Updated: 2026-12-05 00:04
 
 ## Goal
 전면 재개발로 개발 제어권 확보. 스택: TypeScript, NestJS, SQLite(경량, WAL), React. 관제 화면은 ComfyUI/Figma식 노드 그래프.
