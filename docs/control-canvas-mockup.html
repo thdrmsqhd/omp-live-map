@@ -16,7 +16,7 @@ button{cursor:pointer}
 #top{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--bar);border-bottom:1px solid #111;white-space:nowrap;position:relative;z-index:5}
 .brand{font-weight:700;font-size:13px}
 .brand small{font-weight:400;font-size:12px;color:var(--mut);margin-left:8px}
-.kpis{flex:1;min-width:0;display:flex;gap:6px;overflow:hidden;margin-left:8px}
+.kpis{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-left:8px}
 .chip{flex:none;padding:2px 9px;border-radius:999px;background:#383838;color:var(--mut);font-size:11px;border:0}
 .chip b{color:var(--fg);font-weight:600;margin-left:5px}
 .alert{font-weight:700;color:#141414}
@@ -116,6 +116,12 @@ button{cursor:pointer}
 .m.sys{align-self:center;padding:0;color:var(--dim);font-size:10.5px}
 .sfoot{height:22px;flex:none;display:flex;align-items:center;justify-content:center;border-top:1px solid #1b1b1b;font-size:10.5px;color:var(--dim)}
 .picked{outline:2px solid #fff;outline-offset:2px}
+/* 에이전트 질문: 카드에서 선택지를 눌러 바로 답한다 */
+.askc{flex:none;display:flex;flex-direction:column;gap:4px;padding:6px 10px 8px;border-top:1px solid var(--warn)}
+.askc p{margin:0;font-size:11px;line-height:15px;max-height:30px;overflow:hidden;color:var(--warn)}
+.askc button{height:26px;flex:none;padding:0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:1px solid #555;border-radius:6px;background:#3a3a3a;font-size:11.5px}
+.askc button:hover{border-color:var(--warn);background:#474747}
+.sess.asking .sfoot{display:none}
 
 .colh{position:absolute;z-index:2;height:18px;display:flex;align-items:center;justify-content:center;border-radius:9px;background:#2a2a2a;border:1px solid #4a4a4a;font-size:10.5px;color:var(--mut);white-space:nowrap;user-select:none}
 .colh b{color:var(--fg);margin-left:5px}
@@ -182,7 +188,7 @@ button{cursor:pointer}
 .sdbody{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#4a4a4a transparent}
 .sdmeta{flex:none;margin:0;padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;border-bottom:1px solid #1b1b1b;font-size:11.5px}
 .sdmeta dt{color:var(--dim);white-space:nowrap}
-.sdmeta dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.sdmeta dd{margin:0;min-width:0;overflow-wrap:anywhere;white-space:pre-line}
 .sdsec{flex:none;padding:10px 12px 6px;font-size:11px;font-weight:700;color:var(--mut)}
 .sdact{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 12px 11px;border-bottom:1px solid #1b1b1b}
 .sdact button{height:28px;padding:0 12px;border-radius:6px;border:1px solid #4d4d4d;background:#3a3a3a;font-size:12px}
@@ -192,6 +198,9 @@ button{cursor:pointer}
 .sdact .warn:hover:not(:disabled){background:#fcd34d}
 .sdact .bad{border-color:var(--bad);color:#fca5a5}
 .sdact .note{font-size:11px;color:var(--dim)}
+.askq{flex:1 0 100%;padding:8px 10px;border:1px solid var(--warn);border-radius:8px;font-size:12.5px;line-height:1.5}
+.askq b{display:block;font-size:11px;color:var(--warn)}
+.sdact .opt{flex:1 0 100%;height:auto;min-height:30px;padding:6px 10px;text-align:left}
 .sdlog{flex:1 0 140px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:2px 12px 12px;user-select:text;scrollbar-width:thin;scrollbar-color:#4a4a4a transparent}
 .sdlog .m{font-size:12.5px;padding:6px 9px}
 .sdlog .m.tool,.sdlog .m.err{font-size:11px}
@@ -234,13 +243,13 @@ button{cursor:pointer}
   <span class="stepv" id="stepv"></span>
   <div class="avs" id="avs"></div>
   <button class="btn pri" id="play">실행</button>
-  <button class="btn" id="step">한 단계</button>
+  <button class="btn" id="step">한 틱</button>
   <button class="btn" id="reset">초기화</button>
 </header>
 <main id="vp">
   <div id="world"><div id="frames"></div><svg id="links" aria-hidden="true"></svg><div id="objs"></div><div id="curs"></div></div>
   <div id="dock"></div>
-  <div id="hint">휠: 확대·축소 · 빈 곳 드래그: 이동 · 세션·서브에이전트·백그라운드 잡 클릭: 개입 패널 · 아바타: 세션 추적 · 로그 줄: 해당 단계로 이동</div>
+  <div id="hint">휠: 확대·축소 · 빈 곳 드래그: 이동 · Work·세션·서브에이전트·백그라운드 잡 클릭: 패널 · 아바타: 실행 추적 · 로그 줄: 해당 Work로 이동</div>
   <div id="hud">
     <svg id="mm" role="img" aria-label="미니맵"></svg>
     <div class="zr">
@@ -272,11 +281,12 @@ const place = o => { o.el.style.left = o.x + 'px'; o.el.style.top = o.y + 'px'; 
 const setRect = (r, o) => { r.setAttribute('x', o.x); r.setAttribute('y', o.y); r.setAttribute('width', o.w); r.setAttribute('height', o.h); };
 
 /* ---------- 정의 ----------
-   세션 하나가 워크플로우 하나를 갖는다(1:1). 세션을 추가하면 레인이 하나 늘어난다.
-   구조: 세션 레인 › 워크플로우 단계(노드) ← 세션이 현재 단계에 매달림 ← 세션 아래 서브에이전트 ∥ 백그라운드 잡 */
+   레인 하나 = 워크플로우 실행 1건. 워크플로우끼리는 서로 연결하지 않는다.
+   구조: 실행 레인 › Work(노드, Agent 프로필 1) ← 그 Work의 Agent 세션 ← Task를 맡은 서브에이전트 ∥ 백그라운드 잡
+   Work마다 새 세션을 만들고 이전 Work의 산출물을 첫 메시지로 주입한다. */
 const SESSIONS = [
-  { id: 'A', name: '세션 A · 메인', short: '세션 A', color: '#a78bfa', wf: 'w1', wfName: '골격 검증', seed: '골격 검증을 돌려줘. 실패하면 알려줘.' },
-  { id: 'B', name: '세션 B · 배포', short: '세션 B', color: '#2dd4bf', wf: 'w2', wfName: '배포 전 점검', seed: '배포 전 점검을 돌려줘. 문제가 있으면 멈추고 알려줘.' }
+  { id: 'A', name: '실행 A', short: '실행 A', color: '#a78bfa', wf: 'w1', wfName: '골격 검증', seed: '골격 검증을 돌려줘. 실패하면 알려줘.' },
+  { id: 'B', name: '실행 B', short: '실행 B', color: '#2dd4bf', wf: 'w2', wfName: '배포 전 점검', seed: '배포 전 점검을 돌려줘. 문제가 있으면 멈추고 알려줘.' }
 ];
 const COLOR = { U: '#e6e6e6' }, NAME = { U: '사용자' }, SHORT = { U: '사용자' }, SEED = {};
 SESSIONS.forEach(s => { COLOR[s.id] = s.color; NAME[s.id] = s.name; SHORT[s.id] = s.short; SEED[s.id] = s.seed; });
@@ -286,17 +296,17 @@ const NW = 176, NH = 82, PITCH = 208, CW = 300, CH = 204, FW = 1264, FH = 540, R
 const SAW = 232, SAH = 112, SAGW = SAW * 2 + 10, BGW = 150, IH = 28, GW = SAGW + 16 + BGW;
 const FRAMES = SESSIONS.map(s => ({ id: s.wf, name: s.wfName, sess: s.id }));
 const NODE_DEF = [
-  ['w1', 's1', '스냅샷', '소스', null, 'repo'],
-  ['w1', 's2', '타입체크', '검증', 'repo', 'result'],
-  ['w1', 's3', '테스트', 'jest', 'result', 'report'],
-  ['w1', 's4', '빌드', 'vite', 'report', 'artifact'],
-  ['w1', 's5', '/health 스모크', '점검', 'artifact', 'verdict'],
-  ['w1', 's6', '리포트', '보고', 'verdict', null],
-  ['w2', 'd1', '릴리스 태그', '소스', null, 'tag'],
-  ['w2', 'd2', 'Docker 빌드', '빌드', 'tag', 'image'],
-  ['w2', 'd3', 'DB 마이그레이션', 'dry-run', 'image', 'plan'],
-  ['w2', 'd4', 'E2E 스모크', '검증', 'plan', 'verdict'],
-  ['w2', 'd5', '배포 승인', '게이트', 'verdict', null]
+  ['w1', 's1', '스냅샷', '개발자', null, 'repo'],
+  ['w1', 's2', '타입체크', '검증자', 'repo', 'result'],
+  ['w1', 's3', '테스트', '테스터', 'result', 'report'],
+  ['w1', 's4', '빌드', '빌더', 'report', 'artifact'],
+  ['w1', 's5', '/health 스모크', '점검자', 'artifact', 'verdict'],
+  ['w1', 's6', '리포트', '작성자', 'verdict', null],
+  ['w2', 'd1', '릴리스 태그', '릴리스', null, 'tag'],
+  ['w2', 'd2', 'Docker 빌드', '빌더', 'tag', 'image'],
+  ['w2', 'd3', 'DB 마이그레이션', 'DBA', 'image', 'plan'],
+  ['w2', 'd4', 'E2E 스모크', '테스터', 'plan', 'verdict'],
+  ['w2', 'd5', '배포 승인', '릴리스', 'verdict', null]
 ];
 const ITEM_DEF = [
   ['a1', 'SA', '타입체크 api', 'A', '범용', 'apps/api 타입 오류 확인'],
@@ -310,6 +320,33 @@ const ITEM_DEF = [
   ['k1', 'BG', 'docker buildx 캐시', 'B', null, 'docker buildx build --cache-to type=local,dest=.buildx-cache apps/api'],
   ['k2', 'BG', 'vite preview :4173', 'B', null, 'pnpm --filter @omp/web exec vite preview --port 4173']
 ];
+
+/* Agent가 Work를 나눈 일감: [제목, 맡은 서브에이전트]. 서브에이전트가 없으면 Agent가 직접 한다 */
+const TASKS = {
+  s1: [['저장소 스냅샷 고정']],
+  s2: [['타입체크 api', 'a1'], ['타입체크 web', 'a2']],
+  s3: [['테스트 파일 찾기', 'a3'], ['테스트 실행']],
+  s4: [['web 빌드']],
+  s5: [['서버 기동'], ['/health 확인']],
+  s6: [['diff 위험 검토', 'a4'], ['리포트 작성']],
+  d1: [['태그 확인']],
+  d2: [['이미지 빌드']],
+  d3: [['실패 원인 분석', 'p1'], ['dry-run 통과']],
+  d4: [['E2E 시나리오 실행', 'p2']],
+  d5: [['점검 결과 정리']]
+};
+/* Work 산출물 (예시 값) */
+const ARTI = {
+  s1: 'repo@0c989a5 스냅샷', s2: 'api·web 타입 오류 0건', s3: '테스트 4건 통과', s4: 'web 빌드 결과물', s5: '/health 200 OK', s6: 'docs/report.md',
+  d1: '릴리스 태그 v0.4.0', d2: 'api 이미지', d3: 'dry-run 통과 · IF NOT EXISTS 수정', d4: 'E2E 3건 통과', d5: '점검 4건 통과 요약'
+};
+
+/* 프로필별 모델 (예시). 컨텍스트 창과 토큰·비용 값은 가상이다 */
+const MODEL = { 개발자: 'claude-sonnet-5-5', 검증자: 'claude-haiku-5-5', 테스터: 'claude-haiku-5-5', 빌더: 'claude-haiku-5-5', 점검자: 'claude-haiku-5-5', 작성자: 'claude-sonnet-5-5', 릴리스: 'claude-sonnet-5-5', DBA: 'claude-opus-5-5' };
+const WINDOW = 1000000;
+/* 어느 Work에도 속하지 않는 단독 세션 */
+const SOLO = [{ id: 'X1', name: '단독 세션 · 질문', model: 'claude-sonnet-5-5', hist: [{ role: 'user', text: '모노레포 구조 설명해 줘.' }, { role: 'asst', text: 'apps/api, apps/web, packages/shared 세 부분입니다.' }] }];
+let solo = [];
 
 /* ---------- 상태 ---------- */
 const vp = $('#vp'), world = $('#world'), linkSvg = $('#links'), objs = $('#objs'), mm = $('#mm'), $zv = $('#zv'), sideEl = $('#side');
@@ -357,7 +394,7 @@ function openable(el, fn) {
 /* ---------- DOM 구성 ---------- */
 FRAMES.forEach((f, i) => {
   Object.assign(f, { x: 40, y: 56 + i * (FH + 28), w: FW, h: FH, kids: [] });
-  f.el = mk('div', 'frame', `<div class="fh"><button class="av" title="이 세션 추적">${f.sess}</button><span class="fname">${NAME[f.sess]}</span><span class="fwf">워크플로우</span><span class="fwn">${f.name}</span><span class="fprog"></span><span class="fbar"><i></i></span><span class="fst chip"></span></div>`);
+  f.el = mk('div', 'frame', `<div class="fh"><button class="av" title="이 실행 추적">${f.sess}</button><span class="fname">${NAME[f.sess]}</span><span class="fwf">워크플로우</span><span class="fwn">${f.name}</span><span class="fprog"></span><span class="fbar"><i></i></span><span class="fst chip"></span></div>`);
   f.el.style.width = f.w + 'px'; f.el.style.height = f.h + 'px'; f.el.style.setProperty('--c', COLOR[f.sess]);
   f.el.querySelector('.av').addEventListener('click', () => setFollow(f.sess));
   f.$prog = f.el.querySelector('.fprog'); f.$bar = f.el.querySelector('.fbar i'); f.$st = f.el.querySelector('.fst');
@@ -374,23 +411,27 @@ NODE_DEF.forEach(([wf, key, title, kind, inp, out]) => {
   n.el.dataset.key = key;
   n.$tag = n.el.querySelector('.own-tag'); n.$stx = n.el.querySelector('.stx'); n.$acts = n.el.querySelector('.acts'); n.$pg = n.el.querySelector('.pg i');
   objs.appendChild(n.el); place(n);
-  drag(n.el, n, { click: () => { sel = sel === key ? null : key; sync(); } });
+  drag(n.el, n, { click: () => { sel = key; openSide('W', key); } });
+  n.el.title = 'Work · 누르면 패널';
   if (idx) { const a = f.kids[idx - 1], p = svg('path', { class: 'link', stroke: TYPE[N[a].out] }); linkSvg.appendChild(p); L.push({ a, b: key, p }); }
 });
 FRAMES.forEach(f => {
   const sid = f.sess;
   const s = S[sid] = { sid, wf: f.id, at: f.kids[0], x: 0, y: 0, w: CW, h: CH, hx: 0, hy: 0, items: [], sig: '', $col: {}, hist: [], si: 0, paused: false, waiting: false };
-  s.el = mk('div', 'sess', `<div class="sh"><button class="av" title="이 세션 추적">${sid}</button><b>${NAME[sid]}</b><span class="pill"></span></div>
+  s.el = mk('div', 'sess', `<div class="sh"><button class="av" title="이 실행 추적">${sid}</button><b></b><span class="pill"></span></div>
     <div class="sm"><span class="loc"></span><span class="ctx"><i></i></span><span class="ctxv"></span><span class="cost"></span></div>
     <div class="msgs scrolly"></div>
-    <div class="sfoot">누르면 오른쪽에 개입 패널이 열립니다</div>`);
-  s.el.style.setProperty('--c', COLOR[sid]); s.el.setAttribute('aria-label', NAME[sid] + ' 개입 패널 열기');
+    <div class="askc" hidden></div>
+    <div class="sfoot"></div>`);
+  s.el.style.setProperty('--c', COLOR[sid]); s.el.setAttribute('aria-label', NAME[sid] + ' 현재 세션 패널 열기'); s.$name = s.el.querySelector('.sh b');
   s.$pill = s.el.querySelector('.pill'); s.$loc = s.el.querySelector('.loc'); s.$ctx = s.el.querySelector('.ctx i');
-  s.$ctxv = s.el.querySelector('.ctxv'); s.$cost = s.el.querySelector('.cost'); s.$msgs = s.el.querySelector('.msgs');
+  s.$foot = s.el.querySelector('.sfoot'); s.$ask = s.el.querySelector('.askc');
+  s.$ask.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button[data-i]'); if (b && s.ask) answer(sid, s.ask.options[b.dataset.i]); });
+  s.$ask.addEventListener('keydown', e => e.stopPropagation()); s.$ctxv = s.el.querySelector('.ctxv'); s.$cost = s.el.querySelector('.cost'); s.$msgs = s.el.querySelector('.msgs');
   objs.appendChild(s.el);
   s.el.querySelector('.av').addEventListener('click', () => setFollow(sid));
   openable(s.el, () => openSide('S', sid));
-  /* 매달림: 단계 → 세션(걸이선) → 서브에이전트 ∥ 백그라운드 잡(갈래선) */
+  /* 매달림: Work → 세션(걸이선) → 서브에이전트 ∥ 백그라운드 잡(갈래선) */
   s.$fork = svg('path', { class: 'fork' }); s.$hang = svg('path', { class: 'hang', stroke: COLOR[sid] }); s.$hook = svg('circle', { class: 'hook', r: 5.5, fill: COLOR[sid] });
   linkSvg.append(s.$fork, s.$hang, s.$hook);
   ['SA', 'BG'].forEach(kind => {
@@ -408,14 +449,14 @@ ITEM_DEF.forEach(([id, kind, name, owner, type, task]) => {
   const sa = kind === 'SA';
   const it = I[id] = { id, kind, name, owner, type, task, st: 'hidden', c: 0, t: 0, x: 0, y: 0, w: sa ? SAW : BGW, h: sa ? SAH : IH, acts: [], result: '', t0: 0, t1: 0, node: null };
   it.el = mk('div', 'it', sa
-    ? `<div class="sah"><i class="sd"></i><span class="nm">${name}</span><span class="aty">${type}</span></div><div class="sat">작업 · ${task}</div><div class="saa"></div><div class="sas"></div>`
+    ? `<div class="sah"><i class="sd"></i><span class="nm">${name}</span><span class="aty">${type}</span></div><div class="sat">Task · ${task}</div><div class="saa"></div><div class="sas"></div>`
     : `<i class="sd"></i><span class="nm">${name}</span><span class="ist"></span>`);
   it.el.title = (sa ? '서브에이전트: ' : '백그라운드 잡: ') + name + ' — 누르면 개입 패널';
   it.el.style.setProperty('--c', COLOR[owner]); it.$st = it.el.querySelector(sa ? '.sas' : '.ist'); it.$acts = it.el.querySelector('.saa');
   openable(it.el, () => openSide('I', id));
   objs.appendChild(it.el); S[owner].items.push(id);
 });
-LOGP.el = mk('div', 'logp', `<div class="lh">이벤트 로그<span id="lcnt"></span><span class="sp"></span><span>줄 클릭: 해당 단계로 이동 · 최신이 위</span></div><div class="logb scrolly" id="logb"></div>`);
+LOGP.el = mk('div', 'logp', `<div class="lh">이벤트 로그<span id="lcnt"></span><span class="sp"></span><span>줄 클릭: 해당 Work로 이동 · 최신이 위</span></div><div class="logb scrolly" id="logb"></div>`);
 objs.appendChild(LOGP.el);
 drag(LOGP.el.querySelector('.lh'), LOGP, { off: () => pinned });
 const logb = $('#logb');
@@ -519,7 +560,7 @@ function jump(k) {
   follow = null; sel = k; autoFit = false;
   flyTo(cxv() - (n.x + n.w / 2) * z, VH / 2 - (n.y + n.h + 110) * z, z, 450); sync();
 }
-/* 추적 중심: 걸린 단계와 세션 카드가 함께 보이는 지점 */
+/* 추적 중심: 걸린 Work와 세션 카드가 함께 보이는 지점 */
 const followPoint = s => [s.x + CW / 2, s.hy + 26 + CH / 2];
 function setFollow(sid) {
   follow = follow === sid ? null : sid;
@@ -606,11 +647,45 @@ function log(sid, text, key, lvl) {
 }
 
 /* ---------- 시나리오: 세션마다 자기 워크플로우를 따로 진행한다 ---------- */
-const go = (sid, k, p) => { const n = N[k]; if (n.st === 'failed') n.attempt++; n.st = 'running'; n.owner = sid; n.prog = p; S[sid].at = k; };
+const sessName = k => N[k].kind + ' · 세션 ' + F[N[k].wf].sess + '-' + (N[k].idx + 1) + (N[k].gen > 1 ? '-' + N[k].gen : '');
+const num = v => v >= 1000 ? Math.round(v / 1000) + 'K' : String(v);
+const won = v => '₩' + v.toLocaleString('ko-KR');
+function usageMeta(k, u) {
+  const turns = u.turns, out = turns.reduce((a, t) => a + t.out, 0), inp = turns.reduce((a, t) => a + t.inp, 0), last = turns[turns.length - 1];
+  return [['모델', MODEL[N[k].kind]], ['컨텍스트', num(u.ctx * WINDOW / 100) + ' / ' + num(WINDOW) + ' 토큰 (' + u.ctx + '%)'],
+    ['토큰', '입력 ' + num(inp) + ' · 출력 ' + num(out)],
+    ['턴', turns.length + '회 · 누적 ' + won(u.cost) + (last ? ' · 최근 턴 ' + won(last.cost) : '')]];
+}
+/* Work를 처음 시작하면 새 세션을 연다. 같은 Work의 재시도는 세션을 그대로 재개한다 */
+function openSession(sid, k) {
+  const s = S[sid], prev = s.work;
+  if (prev === k) return;
+  N[prev].session = N[prev].deleted ? null : { hist: s.hist, ctx: s.ctx, cost: s.cost, turns: s.turns };
+  s.items.forEach(id => { const it = I[id]; if (it.st === 'running') it.result = it.result || 'Work 종료로 정리'; if (it.st !== 'hidden') it.st = 'gone'; });
+  Object.assign(s, { work: k, at: k, hist: [], ctx: 6, cost: 0, turns: [] });
+  s.$msgs.innerHTML = '';
+  addMsg(sid, 'sys', '새 세션 · ' + sessName(k));
+  addMsg(sid, 'user', '이전 산출물 · ' + ARTI[prev]);
+}
+const go = (sid, k, p) => { const n = N[k]; openSession(sid, k); if (n.st === 'failed') n.attempt++; n.st = 'running'; n.owner = sid; n.prog = p; S[sid].at = k; };
 const prog = (k, p) => { N[k].prog = p; };
-const done = k => { const n = N[k]; n.st = 'done'; n.prog = 100; n.owner = null; };
+const done = k => { const n = N[k]; n.st = 'done'; n.prog = 100; n.owner = null; n.art = ARTI[k]; };
 const fail = k => { N[k].st = 'failed'; };
-const approval = (sid, k) => { const n = N[k]; n.st = 'approval'; n.owner = sid; n.prog = 0; S[sid].at = k; };
+const approval = (sid, k) => { const n = N[k]; openSession(sid, k); n.st = 'approval'; n.owner = sid; n.prog = 0; n.art = ARTI[k]; S[sid].at = k; };
+/* Task 상태: Work가 완료·승인 대기면 전부 완료. 중단된 서브에이전트의 Task는 Agent가 이어받는다 */
+function taskList(k) {
+  const n = N[k];
+  return TASKS[k].map(([title, id]) => {
+    const it = id && I[id], used = it && it.st !== 'hidden';
+    const st = n.st === 'done' || n.st === 'approval' ? 'done' : n.st === 'queued' ? 'pending'
+      : used && !it.cut ? (it.st === 'running' ? 'running' : 'done') : n.st === 'failed' ? 'failed' : 'running';
+    const who = used ? (it.cut ? 'Agent (서브에이전트 중단)' : '서브에이전트') : it ? '서브에이전트 예정' : 'Agent';
+    return { title, st, who };
+  });
+}
+const MARK = { done: '✓', running: '›', pending: '○', failed: '✕' };
+const taskText = k => taskList(k).map(t => MARK[t.st] + ' ' + t.title + ' — ' + t.who).join('\n');
+const taskCount = k => { const t = taskList(k); return t.filter(x => x.st === 'done').length + '/' + t.length; };
 const item = (id, st, result) => {
   const it = I[id], s = S[it.owner];
   if (st === 'running') { if (it.st === 'running') return; Object.assign(it, { fresh: true, t0: s.si, acts: [], result: '', node: s.at, cut: false }); }
@@ -658,7 +733,7 @@ const SCRIPT = {
       out('b2', 'GET /health 200 3ms'); done('s5'); item('b2', 'done'); log('A', '200 OK', 's5', 'ok'); go('A', 's6', 50); say('A', 'asst', '스모크가 통과했습니다. 리포트를 작성합니다.');
       item('a4', 'running'); act('a4', 'Bash git diff --stat'); act('a4', 'Read docs/report.md'); say('A', 'tool', 'Write docs/report.md'); log('A', '시작 · 서브에이전트 1', 's6');
     },
-    () => { item('a4', 'done', '위험 요소 없음'); done('s6'); log('A', '골격 검증 완료 · 6/6', 's6', 'ok'); say('A', 'asst', '골격 검증이 끝났습니다. 6개 단계가 모두 통과했습니다.'); }
+    () => { item('a4', 'done', '위험 요소 없음'); done('s6'); log('A', '골격 검증 완료 · 6/6', 's6', 'ok'); say('A', 'asst', '골격 검증이 끝났습니다. Work 6개가 모두 통과했습니다.'); }
   ],
   B: [
     () => { go('B', 'd1', 50); say('B', 'asst', '배포 전 점검을 시작합니다. 릴리스 태그를 확인합니다.'); say('B', 'tool', 'git describe --tags'); log('B', '시작', 'd1'); },
@@ -676,8 +751,9 @@ const SCRIPT = {
       say('B', 'sys', '서브에이전트 생성 · 마이그레이션 계획');
     },
     () => {
-      item('p1', 'done', '원인: 기존 테이블 재생성 · 수정안: IF NOT EXISTS'); say('B', 'asst', '마이그레이션 2가 이미 있는 테이블을 다시 만듭니다. IF NOT EXISTS로 고치고 재시도합니다.');
-      say('B', 'tool', 'Edit apps/api/src/database/migrations.ts'); go('B', 'd3', 50); log('B', '재시도 · 2회차', 'd3', 'warn');
+      item('p1', 'done', '원인: 기존 테이블 재생성 · 수정안: IF NOT EXISTS'); ask('B', '마이그레이션 2가 이미 있는 테이블을 다시 만듭니다. 어떻게 고칠까요?', ['IF NOT EXISTS 추가 (추천)', '기존 테이블이면 건너뛰는 분기 작성'], () => {
+        say('B', 'tool', 'Edit apps/api/src/database/migrations.ts'); go('B', 'd3', 50); log('B', '재시도 · 2회차', 'd3', 'warn');
+      });
     },
     () => {
       done('d3'); log('B', 'dry-run 통과 · 2회차', 'd3', 'ok'); item('k1', 'done'); go('B', 'd4', 35); say('B', 'asst', 'dry-run이 통과했습니다. E2E 스모크를 실행합니다.');
@@ -692,9 +768,18 @@ const SCRIPT = {
   ]
 };
 const sessions = () => Object.values(S);
-const runnable = () => sessions().filter(s => !s.paused && !s.waiting && s.si < SCRIPT[s.sid].length);
-const allDone = () => sessions().every(s => !s.waiting && s.si >= SCRIPT[s.sid].length);
-const sessFinished = s => s.si >= SCRIPT[s.sid].length && !s.waiting;
+/* 에이전트의 질문: 답할 때까지 그 실행은 멈춘다 */
+function ask(sid, q, options, then) { S[sid].ask = { q, options, then }; say(sid, 'asst', '질문 · ' + q); log(sid, '질문 · 답변 대기', S[sid].at, 'warn'); }
+function answer(sid, text) {
+  const s = S[sid];
+  if (!s.ask || s.dead || !text) return;
+  const { then } = s.ask;
+  s.ask = null; say(sid, 'user', text); say(sid, 'asst', '답변을 반영해 이어서 진행합니다.'); then(); log('U', '질문에 답변: ' + text, s.at, 'ok');
+  tidy(s); sync(); kick();
+}
+const runnable = () => sessions().filter(s => !s.paused && !s.waiting && !s.ask && !s.dead && s.si < SCRIPT[s.sid].length);
+const allDone = () => sessions().every(s => !s.waiting && !s.ask && s.si >= SCRIPT[s.sid].length);
+const sessFinished = s => s.si >= SCRIPT[s.sid].length && !s.waiting && !s.ask;
 /* 세션이 끝나면 사용자가 재시작해 둔 잡처럼 아직 도는 하위 작업을 정리한다 */
 const tidy = s => { if (sessFinished(s)) s.items.forEach(id => item(id, 'done', '세션 종료로 정리')); };
 function stepSession(s) {
@@ -706,7 +791,7 @@ function nudge(k) { jump(k); const e = N[k].el; e.classList.remove('nudge'); voi
 function advance(byUser) {
   const run = runnable();
   if (!run.length) {
-    const w = sessions().find(s => s.waiting);
+    const w = sessions().find(s => s.waiting || s.ask);
     if (timer) stop();
     if (byUser && w) nudge(w.at); else sync();
     return;
@@ -726,12 +811,14 @@ function play() {
 }
 function reset() {
   clearInterval(timer); timer = null; autoplay = false; sel = null; side = null;
-  for (const k in N) Object.assign(N[k], { st: 'queued', prog: 0, owner: null, attempt: 1, rejected: false });
+  for (const k in N) Object.assign(N[k], { btn: '', st: 'queued', prog: 0, owner: null, attempt: 1, rejected: false, art: '', session: null, deleted: false, gen: 1 });
   for (const id in I) Object.assign(I[id], { st: 'hidden', c: 0, t: 0, acts: [], result: '', node: null, cut: false });
   sessions().forEach(s => {
-    Object.assign(s, { at: F[s.wf].kids[0], ctx: 6, cost: 120, si: 0, paused: false, waiting: false, hist: [] });
+    Object.assign(s, { at: F[s.wf].kids[0], work: F[s.wf].kids[0], ctx: 6, cost: 0, turns: [], dead: false, ask: null, si: 0, paused: false, waiting: false, hist: [] });
     s.$msgs.innerHTML = ''; say(s.sid, 'user', SEED[s.sid]);
   });
+  solo = SOLO.map(x => ({ ...x, hist: [...x.hist] }));
+  for (const k in N) N[k].$acts.innerHTML = '';
   logb.innerHTML = ''; $('#lcnt').textContent = '0건';
   sync(); snapAll();
 }
@@ -739,10 +826,10 @@ function reset() {
 /* ---------- 중간 개입 ---------- */
 function resolve(sid, ok) {
   const s = S[sid], k = s.at;
-  if (!s.waiting) return;
+  if (!s.waiting || s.dead) return;
   s.waiting = false; sweep(sid);
   if (ok) { say(sid, 'user', '승인'); done(k); log('U', '사용자 승인 · 배포 진행 가능', k, 'ok'); say(sid, 'asst', '승인을 확인했습니다. ' + F[s.wf].name + '이 끝났습니다.'); }
-  else { say(sid, 'user', '거부'); N[k].st = 'failed'; N[k].rejected = true; log('U', '사용자 거부 · 배포 중단', k, 'fail'); say(sid, 'asst', '배포를 중단했습니다.'); }
+  else { say(sid, 'user', '거부'); N[k].st = 'failed'; N[k].rejected = true; log('U', '사용자 거부 · 반려', k, 'fail'); say(sid, 'asst', '반려를 확인했습니다. 재시도하면 이 세션을 이어서 보완합니다.'); }
   tidy(s); sync(); kick();
 }
 function togglePause(sid) {
@@ -754,16 +841,50 @@ function togglePause(sid) {
 }
 function retryNow(sid) {
   const s = S[sid], n = N[s.at];
-  if (n.st !== 'failed' || n.rejected || s.si >= SCRIPT[sid].length) return;
+  if (n.deleted && n.st !== 'done') { restartSession(sid); return; }
+  if (s.ask) return;
+  if (n.st !== 'failed') return;
+  if (n.rejected) {
+    say(sid, 'user', '반려 사유를 반영해 다시 올려.'); log('U', SHORT[sid] + '에 재시도 지시', s.at, 'warn');
+    n.rejected = false; n.attempt++; approval(sid, s.at); s.waiting = true;
+    say(sid, 'asst', '같은 세션에서 보완했습니다. 다시 승인해 주세요.'); sync(); return;
+  }
+  if (s.si >= SCRIPT[sid].length) return;
   say(sid, 'user', '지금 재시도해.'); log('U', SHORT[sid] + '에 재시도 지시', s.at, 'warn');
   stepSession(s); sync();
+}
+/* 세션 삭제: Work는 참조를 유지하고 "삭제된 세션"으로 보인다. 미완료 Work는 새 세션이 생길 때까지 멈춘다 */
+function deleteSession(k) {
+  const n = N[k], sid = F[n.wf].sess, s = S[sid];
+  if (n.st === 'queued' || n.deleted) return;
+  n.deleted = true; n.session = null;
+  if (s.work === k) {
+    s.items.forEach(id => { if (I[id].st !== 'hidden') I[id].st = 'gone'; });
+    Object.assign(s, { hist: [], ctx: 0, cost: 0, turns: [], dead: n.st !== 'done' });
+    s.$msgs.innerHTML = ''; addMsg(sid, 'sys', '삭제된 세션');
+  }
+  log('U', '세션 삭제', k, 'warn'); sync();
+}
+function restartSession(sid) {
+  const s = S[sid], k = s.work, n = N[k], prev = F[n.wf].kids[n.idx - 1];
+  n.deleted = false; n.gen++;
+  Object.assign(s, { hist: [], ctx: 6, cost: 0, turns: [], dead: false });
+  s.$msgs.innerHTML = '';
+  addMsg(sid, 'sys', '새 세션 · ' + sessName(k));
+  addMsg(sid, 'user', (prev ? '이전 산출물 · ' + ARTI[prev] : SEED[sid]) + (n.st === 'failed' ? (n.rejected ? ' / 반려 사유 · 사용자 거부' : ' / 실패 사유 · Work 실패') : ''));
+  log('U', '새 세션으로 재시작', k, 'warn');
+  if (n.st === 'failed' && n.rejected) { n.rejected = false; n.attempt++; approval(sid, k); s.waiting = true; }
+  else if (s.ask) { addMsg(sid, 'asst', '질문 · ' + s.ask.q); }
+  else if (n.st === 'failed') stepSession(s);
+  else n.attempt++;
+  sync(); kick();
 }
 const kindName = it => it.kind === 'SA' ? '서브에이전트' : '백그라운드 잡';
 function stopItem(id) {
   const it = I[id], s = S[it.owner];
   if (it.st !== 'running') return;
   it.st = 'stopped'; it.cut = true; it.t1 = s.si - 1; it.result = '사용자가 중단함'; it.acts.push({ k: 'sys', text: '사용자가 중단함' });
-  addMsg(it.owner, 'sys', kindName(it) + ' 중단 · ' + it.name); log('U', kindName(it) + ' 중단 · ' + it.name, s.at, 'warn');
+  addMsg(it.owner, 'sys', kindName(it) + ' 중단 · ' + it.name + (it.kind === 'SA' ? ' · Task는 Agent가 이어받음' : '')); log('U', kindName(it) + ' 중단 · ' + it.name, s.at, 'warn');
   sync();
 }
 /* 사용자가 중단한 백그라운드 잡을 다시 띄운다 */
@@ -778,8 +899,10 @@ function sendSide() {
   const ta = $('#sdtxt'), v = ta.value.trim();
   if (!v || !side || ta.disabled) return;
   ta.value = '';
+  if (side.type === 'O') { const x = solo.find(o => o.id === side.id); x.hist.push({ role: 'user', text: v }); sync(); return; }
   if (side.type === 'S') {
     const sid = side.id;
+    if (S[sid].ask) { answer(sid, v); return; }
     say(sid, 'user', v); log('U', SHORT[sid] + '에 지시: ' + v, S[sid].at);
     setTimeout(() => { addMsg(sid, 'sys', '전달됨 · 다음 턴에 반영'); sync(); }, 500);
   } else {
@@ -794,7 +917,8 @@ function sendSide() {
 function openSide(type, id) {
   side = { type, id }; sync();
   /* 고른 대상이 패널에 가리면 보이는 영역 가운데로 옮긴다 */
-  const o = type === 'S' ? S[id] : I[id], sw = sideW(), cx = o.x + o.w / 2, cy = o.y + o.h / 2, sx = cam.x + cx * cam.z, sy = cam.y + cy * cam.z;
+  if (type === 'O') { applyCam(); return; }
+  const o = type === 'S' ? S[id] : type === 'W' ? N[id] : I[id], sw = sideW(), cx = o.x + o.w / 2, cy = o.y + o.h / 2, sx = cam.x + cx * cam.z, sy = cam.y + cy * cam.z;
   if (sx > VW - sw - 60 || sx < 60 || sy < 40 || sy > VH - 40) { autoFit = false; flyTo((VW - sw) / 2 - cx * cam.z, VH / 2 - cy * cam.z, cam.z, 380); }
   applyCam();
 }
@@ -804,28 +928,53 @@ function renderSide() {
   if (!side) { sideEl.hidden = true; vp.classList.remove('side-open'); sideSig = ''; return; }
   sideEl.hidden = false; vp.classList.add('side-open'); vp.style.setProperty('--sw', sideEl.offsetWidth + 'px');
   let color, av, name, sub, pill, meta, acts, title, rows, ph, canSend, form = true;
-  if (side.type === 'S') {
+  if (side.type === 'O') {
+    const x = solo.find(o => o.id === side.id);
+    color = '#94a3b8'; av = 'S'; name = x.name; sub = '소속 없음 · Work에 속하지 않음'; pill = ['유휴', ''];
+    meta = [['모델', x.model], ['워크플로우', '없음']];
+    acts = '<button data-act="del" class="bad">세션 삭제</button>';
+    title = '대화 · ' + x.hist.length + '개'; rows = x.hist.map(m => ['m ' + m.role, msgText(m)]);
+    ph = '단독 세션에 지시 보내기 · Enter 전송'; canSend = true;
+  } else if (side.type === 'W') {
+    const n = N[side.id], f = F[n.wf], s = S[f.sess], cur = s.work === n.key, ses = cur ? s : n.session;
+    const started = n.st !== 'queued';
+    color = COLOR[f.sess]; av = 'W'; name = n.title; sub = 'Work ' + (n.idx + 1) + '/' + f.kids.length + ' · ' + f.name;
+    pill = n.st === 'done' ? ['완료', 'ok'] : n.st === 'running' ? ['실행 중', 'run'] : n.st === 'approval' ? ['승인 대기', 'warn'] : n.st === 'failed' ? [n.rejected ? '반려' : '실패', 'bad'] : ['대기', ''];
+    meta = [['Agent 프로필', n.kind], ['세션', !started ? '시작 전' : n.deleted ? '삭제된 세션' : sessName(n.key)], ...(started && ses && !n.deleted ? usageMeta(n.key, ses) : [['모델', MODEL[n.kind]]]), ['상태', statusText(n)], ['Task ' + taskCount(n.key), taskText(n.key)],
+      ['산출물', n.art || '-'], ['완료 조건', 'Task 전부 완료 + 산출물' + (n.key === 'd5' ? ' + 승인' : '')]];
+    acts = n.st === 'approval' ? '<button data-act="ok" class="warn">승인</button><button data-act="no" class="bad">거부</button>'
+      : n.st === 'failed' ? '<button data-act="retry" class="warn">지금 재시도</button>' : '<span class="note">지시는 세션 패널에서 보냅니다</span>';
+    if (n.deleted) { pill = ['삭제된 세션', 'bad']; acts = n.st === 'done' ? '<span class="note">산출물은 남아 있습니다</span>' : '<button data-act="retry" class="warn">새 세션으로 재시작</button>'; }
+    else if (started) acts += '<button data-act="del" class="bad">세션 삭제</button>';
+    const hist = started && ses ? ses.hist : [];
+    title = '세션 대화 · ' + hist.length + '개'; rows = hist.map(m => ['m ' + m.role, msgText(m)]);
+    ph = ''; canSend = false; form = false;
+  } else if (side.type === 'S') {
     const s = S[side.id], n = N[s.at], f = F[s.wf], its = s.items.map(id => I[id]);
     pill = sessState(s.sid);
-    const fin = pill[0] === '완료' || n.rejected;
-    color = COLOR[s.sid]; av = s.sid; name = NAME[s.sid]; sub = '세션 · 워크플로우 ' + f.name;
-    meta = [['현재 단계', n.title + ' (' + (n.idx + 1) + '/' + f.kids.length + ') · ' + statusText(n)],
-      ['컨텍스트', s.ctx + '% · ₩' + s.cost.toLocaleString('ko-KR')],
+    const fin = pill[0] === '완료';
+    color = COLOR[s.sid]; av = s.sid; name = sessName(s.at); sub = NAME[s.sid] + ' · 워크플로우 ' + f.name;
+    meta = [['현재 Work', n.title + ' (' + (n.idx + 1) + '/' + f.kids.length + ') · ' + statusText(n)],
+      ['Task ' + taskCount(n.key), taskText(n.key)],
+      ...usageMeta(n.key, s),
       ['하위 작업', '서브에이전트 ' + its.filter(i => i.kind === 'SA' && i.st === 'running').length + ' · 백그라운드 ' + its.filter(i => i.kind === 'BG' && i.st === 'running').length]];
     acts = `<button data-act="pause"${fin ? ' disabled' : ''}>${s.paused ? '재개' : '일시정지'}</button>`
-      + (n.st === 'failed' && !n.rejected ? '<button data-act="retry" class="warn">지금 재시도</button>' : '')
+      + (n.st === 'failed' && !s.ask ? '<button data-act="retry" class="warn">지금 재시도</button>' : '')
       + (n.st === 'approval' ? '<button data-act="ok" class="warn">승인</button><button data-act="no" class="bad">거부</button>' : '')
-      + (fin ? '<span class="note">끝난 세션입니다</span>' : '');
+      + (fin ? '<span class="note">끝난 실행입니다</span>' : '')
+      + '<button data-act="del" class="bad">세션 삭제</button>';
+    if (s.ask) acts = '<div class="askq"><b>에이전트 질문</b>' + s.ask.q + '</div>' + s.ask.options.map((o, i) => `<button class="opt" data-act="ans" data-i="${i}">${o}</button>`).join('') + acts;
+    if (n.deleted) acts = n.st === 'done' ? '<span class="note">삭제된 세션입니다</span>' : '<button data-act="retry" class="warn">새 세션으로 재시작</button>';
     title = '대화 · ' + s.hist.length + '개';
     rows = s.hist.map(m => ['m ' + m.role, msgText(m)]);
-    ph = SHORT[s.sid] + '에 지시 보내기 · Enter 전송, Shift+Enter 줄바꿈'; canSend = !fin;
+    ph = s.ask ? '직접 답변 입력 · Enter 전송' : SHORT[s.sid] + '에 지시 보내기 · Enter 전송, Shift+Enter 줄바꿈'; canSend = !fin && !n.deleted;
   } else {
     /* 서브에이전트는 활동(도구 호출)과 지시, 백그라운드 잡은 출력과 중단·재시작 */
     const it = I[side.id], sa = it.kind === 'SA', s = S[it.owner], run = it.st === 'running', tools = it.acts.filter(a => a.k === 'tool'), last = tools[tools.length - 1];
     const again = !sa && it.cut && !run && !sessFinished(s);
     color = COLOR[it.owner]; av = sa ? '서브' : 'BG'; name = it.name; sub = sa ? '서브에이전트 · ' + it.type : '백그라운드 잡';
     pill = run ? ['실행 중', 'run'] : it.cut ? ['중단됨', 'bad'] : it.st === 'hidden' ? ['미실행', ''] : ['종료', 'ok'];
-    meta = [['상위 세션', NAME[it.owner] + (it.node ? ' › ' + N[it.node].title : '')], [sa ? '작업' : '명령', it.task],
+    meta = [['상위 세션', it.node ? sessName(it.node) + ' › ' + N[it.node].title : NAME[it.owner]], [sa ? 'Task' : '명령', it.task],
       ['진행', it.st === 'hidden' ? '-' : (sa ? '도구 ' + tools.length + '회 · ' : '') + itemSecs(it) + '초' + (run ? ' 경과' : '')]];
     if (it.result) meta.push(['결과', it.result]);
     acts = `<button data-act="stop" class="bad"${run ? '' : ' disabled'}>중단</button>` + (again ? '<button data-act="restart">재시작</button>' : '')
@@ -856,7 +1005,9 @@ function renderSide() {
 /* ---------- 화면 동기화 ---------- */
 function sessState(sid) {
   const s = S[sid], n = N[s.at], f = F[s.wf];
-  if (n.st === 'failed') return [n.rejected ? '중단' : '오류', 'bad'];
+  if (n.deleted) return ['삭제된 세션', 'bad'];
+  if (s.ask) return ['답변 대기', 'warn'];
+  if (n.st === 'failed') return [n.rejected ? '반려' : '오류', 'bad'];
   if (n.st === 'approval') return ['승인 대기', 'warn'];
   if (n.st === 'done' && f.kids.every(k => N[k].st === 'done')) return ['완료', 'ok'];
   if (s.paused) return ['일시정지', 'hold'];
@@ -865,17 +1016,25 @@ function sessState(sid) {
 }
 function statusText(n) {
   const att = n.attempt > 1 ? ' · ' + n.attempt + '회차' : '', hold = S[F[n.wf].sess].paused;
-  return n.st === 'queued' ? '대기' : n.st === 'running' ? (hold ? '일시정지' : '실행 중') + ' · ' + n.prog + '%' + att : n.st === 'done' ? '완료' + att : n.st === 'approval' ? '승인 대기' : n.rejected ? '거부됨' : '실패 · 재시도 대기';
+  return n.st === 'queued' ? '대기' : n.st === 'running' ? (hold ? '일시정지' : '실행 중') + ' · Task ' + taskCount(n.key) + att : n.st === 'done' ? '완료' + att : n.st === 'approval' ? '승인 대기' : n.rejected ? '반려됨' : '실패 · 재시도 대기';
+}
+/* 응답이 끝난 시점의 비용 증가분을 턴 1회로 기록한다 */
+function account(s) {
+  const cost = s.cost - s.turns.reduce((a, t) => a + t.cost, 0), last = s.hist[s.hist.length - 1];
+  if (cost > 0 && last && last.role !== 'user') s.turns.push({ cost, inp: Math.round(s.ctx * WINDOW / 100), out: cost * 40 });
 }
 function sync() {
+  sessions().forEach(account);
   const ns = Object.values(N), its = Object.values(I), ss = sessions();
   ns.forEach(n => {
     const owned = n.owner && n.st !== 'done';
     n.el.className = 'node st-' + n.st + (owned ? ' owned' : '') + (S[F[n.wf].sess].paused ? ' held' : '') + (sel === n.key ? ' sel' : '');
     if (owned) { n.el.style.setProperty('--own', COLOR[n.owner]); n.$tag.textContent = NAME[n.owner]; }
     n.$pg.style.width = n.prog + '%'; n.$stx.textContent = statusText(n);
-    const need = n.st === 'approval';
-    if (need !== !!n.btn) { n.btn = need; n.$acts.innerHTML = need ? '<button data-ok="1">승인</button><button data-ok="0">거부</button>' : ''; }
+    const q = S[F[n.wf].sess], asking = !!q.ask && q.work === n.key;
+    const need = n.st === 'approval' ? 'ok' : asking ? 'ans' : '';
+    if (need !== n.btn) { n.btn = need; n.$acts.innerHTML = need === 'ok' ? '<button data-ok="1">승인</button><button data-ok="0">거부</button>' : need === 'ans' ? '<button data-ans="1">답변</button>' : ''; }
+    if (asking) n.$stx.textContent = '답변 대기';
   });
   L.forEach(l => {
     const a = N[l.a], b = N[l.b];
@@ -888,9 +1047,17 @@ function sync() {
   });
   ss.forEach(s => {
     const sid = s.sid, n = N[s.at], f = F[s.wf], [t, c] = sessState(sid);
-    s.$pill.textContent = t; s.$pill.className = 'pill ' + c;
-    s.$loc.textContent = f.name + ' › ' + n.title + ' (' + (n.idx + 1) + '/' + f.kids.length + ')';
-    s.$ctx.style.width = s.ctx + '%'; s.$ctxv.textContent = '컨텍스트 ' + s.ctx + '%'; s.$cost.textContent = '₩' + s.cost.toLocaleString('ko-KR');
+    s.$pill.textContent = t; s.$pill.className = 'pill ' + c; s.$name.textContent = sessName(s.at);
+    s.$loc.textContent = n.title + ' (' + (n.idx + 1) + '/' + f.kids.length + ') · Task ' + taskCount(s.at);
+    s.$ctx.style.width = s.ctx + '%'; s.$ctxv.textContent = '컨텍스트 ' + s.ctx + '%'; s.$cost.textContent = won(s.cost);
+    s.$foot.textContent = n.deleted ? '삭제된 세션' : MODEL[n.kind] + ' · 턴 ' + s.turns.length;
+    const asking = !!s.ask && !s.dead, asig = asking ? s.ask.q : '';
+    s.el.classList.toggle('asking', asking); s.$ask.hidden = !asking;
+    if (asig !== s.asig) {
+      s.asig = asig;
+      s.$ask.innerHTML = asking ? '<p>' + s.ask.q + '</p>' + s.ask.options.map((o, i) => `<button data-i="${i}">${o}</button>`).join('') : '';
+      s.$msgs.scrollTop = s.$msgs.scrollHeight;
+    }
     s.el.classList.toggle('picked', !!side && side.type === 'S' && side.id === sid);
     AV[sid].classList.toggle('follow', follow === sid);
     ['SA', 'BG'].forEach(kind => {
@@ -914,14 +1081,18 @@ function sync() {
     it.$st.textContent = run ? '도구 ' + tools.length + '회 · ' + itemSecs(it) + '초 경과' : '결과 · ' + it.result + ' (' + itemSecs(it) + '초)';
   });
   $('#kpis').innerHTML = [
-    ['완료 단계', ns.filter(n => n.st === 'done').length + '/' + ns.length], ['실행 단계', ns.filter(n => n.st === 'running').length],
-    ['세션 · 워크플로우', ss.length], ['서브에이전트', its.filter(it => it.kind === 'SA' && it.st === 'running').length],
+    ['완료 Work', ns.filter(n => n.st === 'done').length + '/' + ns.length], ['실행 Work', ns.filter(n => n.st === 'running').length],
+    ['워크플로우 실행', ss.length], ['세션', ns.filter(n => n.st !== 'queued' && !n.deleted).length + solo.length], ['서브에이전트', its.filter(it => it.kind === 'SA' && it.st === 'running').length],
     ['백그라운드', its.filter(it => it.kind === 'BG' && it.st === 'running').length]
-  ].map(([k, v]) => `<span class="chip">${k}<b>${v}</b></span>`).join('');
+  ].map(([k, v]) => `<span class="chip">${k}<b>${v}</b></span>`).join('')
+    + solo.map(x => `<button class="chip" data-solo="${x.id}">소속 없음<b>${x.name}</b></button>`).join('');
   const bad = ns.find(n => n.st === 'failed'), ap = ns.find(n => n.st === 'approval'), al = $('#alert');
-  if (bad || ap) { al.hidden = false; al.className = 'chip alert ' + (bad ? 'fail' : 'warn'); al.textContent = (bad ? (bad.rejected ? '거부 1' : '실패 1') : '승인 대기 1') + ' · 이동'; al.dataset.key = (bad || ap).key; }
+  const q = ss.find(s => s.ask && !s.dead);
+  if (q) { al.hidden = false; al.className = 'chip alert warn'; al.textContent = '답변 대기 1 · 답하기'; al.dataset.key = q.at; al.dataset.ask = q.sid; }
+  else delete al.dataset.ask;
+  if (q) {} else if (bad || ap) { al.hidden = false; al.className = 'chip alert ' + (bad ? 'fail' : 'warn'); al.textContent = (bad ? (bad.rejected ? '거부 1' : '실패 1') : '승인 대기 1') + ' · 이동'; al.dataset.key = (bad || ap).key; }
   else al.hidden = true;
-  $('#play').textContent = timer ? '일시정지' : allDone() ? '다시 실행' : !runnable().length && ss.some(s => s.waiting) ? '승인 대기' : '실행';
+  $('#play').textContent = timer ? '일시정지' : allDone() ? '다시 실행' : !runnable().length && ss.some(s => s.ask) ? '답변 대기' : !runnable().length && ss.some(s => s.waiting) ? '승인 대기' : '실행';
   $('#stepv').textContent = ss.map(s => s.sid + ' ' + s.si + '/' + SCRIPT[s.sid].length).join(' · ');
   if (mmB) miniStatic();
   renderSide();
@@ -958,12 +1129,19 @@ vp.addEventListener('pointerdown', e => {
   window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
 });
 objs.addEventListener('click', e => {
+  const q = e.target.closest('button[data-ans]');
+  if (q) { openSide('S', F[N[q.closest('.node').dataset.key].wf].sess); return; }
   const b = e.target.closest('button[data-ok]');
   if (b) resolve(N[b.closest('.node').dataset.key].owner, b.dataset.ok === '1');
 });
+$('#kpis').addEventListener('click', e => { const b = e.target.closest('[data-solo]'); if (b) openSide('O', b.dataset.solo); });
 $('#sdact').addEventListener('click', e => {
   const b = e.target.closest('button[data-act]'); if (!b || !side) return;
   const a = b.dataset.act;
+  if (side.type === 'O') { solo = solo.filter(x => x.id !== side.id); closeSide(); return; }
+  if (a === 'ans') { answer(side.id, S[side.id].ask.options[b.dataset.i]); return; }
+  if (a === 'del') { deleteSession(side.type === 'W' ? side.id : S[side.id].work); return; }
+  if (side.type === 'W') { const sid = F[N[side.id].wf].sess; if (a === 'retry') retryNow(sid); else resolve(sid, a === 'ok'); return; }
   if (side.type === 'I') { if (a === 'stop') stopItem(side.id); else if (a === 'restart') restartItem(side.id); return; }
   if (a === 'pause') togglePause(side.id); else if (a === 'retry') retryNow(side.id); else resolve(side.id, a === 'ok');
 });
@@ -982,7 +1160,7 @@ window.addEventListener('resize', () => { measure(); if (autoFit) { autoLayout()
 $('#play').addEventListener('click', play);
 $('#step').addEventListener('click', () => { if (timer) { autoplay = false; stop(); } advance(true); });
 $('#reset').addEventListener('click', reset);
-$('#alert').addEventListener('click', e => jump(e.currentTarget.dataset.key));
+$('#alert').addEventListener('click', e => { const { key, ask: sid } = e.currentTarget.dataset; jump(key); if (sid) openSide('S', sid); });
 $('#zo').addEventListener('click', () => zoomBy(.8));
 $('#zi').addEventListener('click', () => zoomBy(1.25));
 $('#zv').addEventListener('click', () => zoomBy(1 / cam.z, cxv(), VH / 2, 260));

@@ -46,6 +46,32 @@ button{background:#2f2f2f;border:1px solid #484848;color:var(--fg);border-radius
 </main>
 
 <section>
+  <h2>컨텍스트 맵 (DDD 바운디드 컨텍스트)</h2>
+  <svg class="life" viewBox="0 0 900 250" role="img" aria-label="컨텍스트 맵">
+    <rect x="20" y="20" width="180" height="48" rx="8" style="stroke:#fb923c"/><text x="110" y="49">에이전트 설정</text>
+    <rect x="360" y="20" width="180" height="48" rx="8" style="stroke:#facc15"/><text x="450" y="49">워크플로우 정의</text>
+    <rect x="360" y="110" width="180" height="48" rx="8" style="stroke:#2dd4bf;stroke-width:2.5"/><text x="450" y="139">오케스트레이션·개입 ★</text>
+    <rect x="700" y="110" width="180" height="48" rx="8" style="stroke:#a78bfa"/><text x="790" y="139">세션 런타임</text>
+    <rect x="360" y="195" width="180" height="48" rx="8" style="stroke:#f472b6"/><text x="450" y="224">감사 로그</text>
+    <rect x="700" y="20" width="180" height="48" rx="8"/><text x="790" y="49">claude CLI (외부)</text>
+    <path d="M200 44H360"/><text class="e" x="280" y="37">profile_id</text>
+    <path d="M450 68V110"/><text class="e" x="515" y="93">version_id</text>
+    <path d="M540 122H700"/><text class="e" x="620" y="115">지시 (command)</text>
+    <path d="M700 148H540"/><text class="e" x="620" y="165">도메인 이벤트</text>
+    <path d="M790 68V110"/><text class="e" x="840" y="93">ACL</text>
+    <path d="M450 158V195"/><path d="M790 158C790 219 700 219 540 219"/>
+  </svg>
+  <table><thead><tr><th>컨텍스트</th><th>애그리거트 (루트 → 내부)</th><th>불변식</th></tr></thead><tbody>
+  <tr><td>에이전트 설정</td><td>agent_profile → harness</td><td>하네스 1:1</td></tr>
+  <tr><td>워크플로우 정의</td><td>workflow / workflow_version → work</td><td>버전은 수정 불가</td></tr>
+  <tr><td>세션 런타임</td><td>session → process_run, turn, compaction, subagent, background_job, tool_permission</td><td>살아 있는 process_run 최대 1개</td></tr>
+  <tr><td>오케스트레이션·개입 (핵심)</td><td>workflow_execution → work_state → task, artifact, approval / command</td><td>Task 전부 완료 + 산출물 없이는 Work 완료 불가, 승인 전 게이트 통과 불가 (앱 책임)</td></tr>
+  <tr><td>감사 로그</td><td>event_log</td><td>append-only (앱 책임)</td></tr>
+  </tbody></table>
+  <p class="mut">확정: session.work_state_id는 FK (NULL = 단독 세션). 워크플로우 실행을 삭제하면 work_state를 거쳐 소속 세션과 그 하위 기록(turn 포함)까지 cascade. work_state.session_id는 현재 세션 ID만 보관 (FK 없음). 그 밖의 오케스트레이션 → 런타임 참조도 ID만 보관. event_log는 FK 없음. "런타임은 워크플로우를 모른다" 결정은 폐기.</p>
+</section>
+
+<section>
   <h2>세션 상태 = 마지막 process_run에서 파생 (저장하지 않음)</h2>
   <svg class="life" viewBox="0 0 900 230" role="img" aria-label="세션 생명주기">
     <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:#8a8a8a;stroke:none;marker-end:none"/></marker></defs>
@@ -72,8 +98,12 @@ button{background:#2f2f2f;border:1px solid #484848;color:var(--fg);border-radius
 
 <section>
   <h2>설계 결정</h2>
-  <p class="mut">확정: 워크플로우는 여러 세션이 재사용하는 정의 (세션은 워크플로우 버전 1개). 단계 편집은 새 버전 생성, 세션은 생성 시점 버전에 고정. 메시지 본문은 DB에 저장하지 않음 (jsonl 보존 만료 후에는 과거 대화 조회 불가). 산출물 슬롯은 이번 모델에서 제외. 세션당 동시 process_run 금지 (one_live_process_run), 병렬 작업은 분기.</p>
-  <p class="mut">남은 결정 없음.</p>
+  <pre>Workflow (독립, 다른 Workflow를 호출하지 않음)
+└ Work (순서) ─ Agent 1 (프로필) = 세션 1
+    └ Task (Agent가 실행 중 분해) ─ SubAgent</pre>
+  <p class="mut">확정: 워크플로우는 여러 번 실행하는 정의이며 서로 연결하지 않는다. Work마다 새 세션, 다음 Work에는 이전 산출물(artifact)을 첫 프롬프트로 주입. Work 완료 = result success + Task 전부 done + 산출물 제출 (is_gate면 승인 추가). 실패·반려는 같은 세션 --resume (attempt 증가). 마지막 Work 완료 = 워크플로우 실행 완료. 편집은 새 버전 생성, 실행은 생성 시점 버전에 고정. 대화 메시지 본문은 DB에 저장하지 않고 산출물 본문만 저장. 세션당 동시 process_run 금지 (one_live_process_run). Work에 속하지 않는 단독 세션 허용 (work_state_id NULL, 소속 없음). 실행 삭제 시 소속 세션도 삭제. Work의 세션도 삭제할 수 있고 work_state.session_id는 유지해 "삭제된 세션"으로 표시. 미완료 Work의 세션이 삭제됐으면 새 세션으로 재시작 (산출물 + 실패·반려 사유 주입, session_id 교체, attempt 증가).</p>
+  <p class="mut">턴 = 입력 1건부터 result 이벤트 1개까지. 세션의 컨텍스트·토큰·비용은 turn에서 파생한다. [실측: 2026-12-05, haiku, stream-json 입력 2건] total_cost_usd와 modelUsage는 프로세스 누적값, usage는 해당 턴 값, 모델별 contextWindow 제공.</p>
+  <p class="mut">미정: 분기 세션의 work_state_id를 원본에서 물려받을지. 미확인: Agent의 Task 목록·상태와 산출물을 앱이 수집하는 방법 (hook 또는 MCP 도구). --resume 후 total_cost_usd 누적 범위. 서브에이전트가 다른 모델을 쓸 때의 모델별 분해 (현재 turn은 주 모델만).</p>
 </section>
 
 <section>
@@ -82,29 +112,39 @@ button{background:#2f2f2f;border:1px solid #484848;color:var(--fg);border-radius
 </section>
 
 <script>
-const GR={cfg:["설정","#fb923c"],core:["세션·실행","#a78bfa"],wf:["워크플로우 진행","#2dd4bf"],obs:["관찰 (CLI에서 수집)","#60a5fa"],ctl:["개입·기록","#f472b6"]};
+const GR={agent:["에이전트 설정","#fb923c"],def:["워크플로우 정의","#facc15"],rt:["세션 런타임","#a78bfa"],orc:["오케스트레이션·개입 (핵심)","#2dd4bf"],log:["감사 로그","#f472b6"]};
 const PK=["id","TEXT PRIMARY KEY"];
 const TS=n=>[n,"TEXT NOT NULL DEFAULT (datetime('now'))"];
 const FK=(n,t,nul,extra="")=>[n,"TEXT "+(nul?"":"NOT NULL ")+"REFERENCES "+t+"(id)"+extra,"",t];
 const C=" ON DELETE CASCADE";
 /* [name, group, column, 설명, 근거, columns[], tableConstraints[]] — 생성 순서 = 배열 순서 */
 const T=[
-["harness","cfg",0,"하네스. 프로필과 1:1.","도메인 그래프",[PK,["name","TEXT NOT NULL"],["config","TEXT NOT NULL DEFAULT '{}'","JSON"]]],
-["agent_profile","cfg",0,"에이전트 프로필. 하네스 1:1, 워크플로우 N.","도메인 그래프",[PK,FK("harness_id","harness",false," UNIQUE"),["name","TEXT NOT NULL"],["default_options","TEXT NOT NULL DEFAULT '{}'","JSON: model, tools 등"]]],
-["workflow","cfg",0,"워크플로우 정의. 여러 세션이 재사용하며, 세션별 진행은 step_state에 둔다 (확정). 편집 이력은 workflow_version.","도메인 그래프, 사용자 확정",[PK,FK("profile_id","agent_profile"),["name","TEXT NOT NULL"]]],
-["workflow_version","cfg",0,"워크플로우 버전. 단계를 편집하면 새 버전을 만들고 기존 버전은 고치지 않는다 (확정).","사용자 확정",[PK,FK("workflow_id","workflow",false,C),["version","INTEGER NOT NULL"],TS("created_at")],["UNIQUE(workflow_id, version)"]],
-["step","cfg",0,"버전에 속한 단계. 승인 게이트 여부 포함.","도메인 그래프",[PK,FK("version_id","workflow_version",false,C),["position","INTEGER NOT NULL"],["name","TEXT NOT NULL"],["is_gate","INTEGER NOT NULL DEFAULT 0"]],["UNIQUE(version_id, position)"]],
-["session","core",1,"Claude 세션. 프로세스와 별개이며 process_run이 여러 번 붙는다. id는 claude session_id(대화 계보 식별자, 컨텍스트 스냅샷 ID 아님).","lifecycle: 핵심, 분기, 비저장",[["id","TEXT PRIMARY KEY","claude session_id (--session-id)"],FK("workflow_version_id","workflow_version"),["cwd","TEXT NOT NULL"],["forked_from_id","TEXT REFERENCES session(id)","--fork-session 원본","session"],["forked_at_uuid","TEXT","resume_session_at 지점"],["persisted","INTEGER NOT NULL DEFAULT 1","0이면 재개 불가"],["launch_options","TEXT NOT NULL DEFAULT '{}'","재개 때 다시 넘길 플래그(JSON)"],TS("created_at"),["archived_at","TEXT"],["transcript_deleted_at","TEXT","보존 만료·수동 삭제"]]],
-["process_run","core",2,"claude -p 프로세스 하나.","lifecycle: 실행(process_run), 상한, 중단",[PK,FK("session_id","session",false,C),["kind","TEXT NOT NULL CHECK(kind IN ('create','resume','fork'))"],["options","TEXT NOT NULL","이번 실행에 실제로 넘긴 플래그"],["pid","INTEGER"],TS("started_at"),["ended_at","TEXT"],["exit_code","INTEGER"],["result_subtype","TEXT","success, error_*, 없으면 NULL"],["cost_usd","REAL"]]],
-["step_state","wf",1,"세션별 단계 진행 상태. 앱이 관리.","lifecycle: 단계 게이트는 앱이 구현",[FK("session_id","session",false,C),FK("step_id","step"),["status","TEXT NOT NULL CHECK(status IN ('pending','running','approval','done','failed','stopped'))"],["attempt","INTEGER NOT NULL DEFAULT 1"],["process_run_id","TEXT REFERENCES process_run(id)","","process_run"],TS("updated_at")],["PRIMARY KEY(session_id, step_id, attempt)"]],
-["approval","wf",1,"승인 요청. 단계 게이트와 도구 권한을 구분.","lifecycle: 승인/거부, 권한",[PK,FK("session_id","session",false,C),FK("step_id","step",true),FK("process_run_id","process_run",true),["kind","TEXT NOT NULL CHECK(kind IN ('gate','tool'))"],["request","TEXT","JSON: 도구명·입력"],["decision","TEXT CHECK(decision IN ('approved','rejected'))","NULL = 대기"],TS("requested_at"),["decided_at","TEXT"]]],
-["subagent","obs",3,"서브에이전트. 별도 컨텍스트, 별도 agent_id.","공식문서 sub-agents, hooks",[["id","TEXT PRIMARY KEY","agent_id"],FK("session_id","session",false,C),FK("process_run_id","process_run"),["agent_type","TEXT"],["status","TEXT NOT NULL"],["transcript_path","TEXT"]]],
-["background_job","obs",3,"백그라운드 작업. 있으면 process_run 프로세스가 유지된다.","lifecycle: 백그라운드",[PK,FK("session_id","session",false,C),FK("process_run_id","process_run"),["command","TEXT NOT NULL"],["status","TEXT NOT NULL"],["output_ref","TEXT"]]],
-["compaction","obs",2,"압축 1회. 세션 ID는 유지된다.","lifecycle: 컨텍스트 압축 [실측]",[PK,FK("session_id","session",false,C),FK("process_run_id","process_run",true),["boundary_uuid","TEXT","compact_boundary uuid"],["trigger","TEXT NOT NULL CHECK(\"trigger\" IN ('manual','auto'))"],["pre_tokens","INTEGER"],["post_tokens","INTEGER"],["summary","TEXT","PostCompact compact_summary"],TS("created_at")]],
-["command","ctl",2,"사용자 개입. 실행 중이면 stdin, 종료 후면 새 process_run.","lifecycle: 지시, 재시도",[PK,FK("session_id","session",false,C),FK("subagent_id","subagent",true),FK("job_id","background_job",true),FK("process_run_id","process_run",true),["kind","TEXT NOT NULL CHECK(kind IN ('instruct','interrupt','retry','restart','compact','fork'))"],["body","TEXT"],["delivery","TEXT CHECK(delivery IN ('stdin','new_run','signal'))"],TS("created_at"),["delivered_at","TEXT"]]],
-["event_log","ctl",2,"append-only 이벤트 로그.","도메인 그래프",[["seq","INTEGER PRIMARY KEY AUTOINCREMENT"],FK("session_id","session",false,C),FK("process_run_id","process_run",true),FK("step_id","step",true),["source","TEXT NOT NULL","system / user / hook"],["body","TEXT NOT NULL"],TS("at")]]
+["harness","agent",0,"하네스. 프로필과 1:1.","도메인 그래프",[PK,["name","TEXT NOT NULL"],["config","TEXT NOT NULL DEFAULT '{}'","JSON"]]],
+["agent_profile","agent",0,"에이전트 프로필. 하네스 1:1, Work N.","도메인 그래프",[PK,FK("harness_id","harness",false," UNIQUE"),["name","TEXT NOT NULL"],["default_options","TEXT NOT NULL DEFAULT '{}'","JSON: model, tools 등"]]],
+["workflow","def",0,"워크플로우 정의. Work의 순서 조립. 서로 독립이며 여러 번 실행한다 (확정). 편집 이력은 workflow_version.","도메인 그래프, 사용자 확정",[PK,["name","TEXT NOT NULL"]]],
+["workflow_version","def",0,"워크플로우 버전. Work를 편집하면 새 버전을 만들고 기존 버전은 고치지 않는다 (확정).","사용자 확정",[PK,FK("workflow_id","workflow",false,C),["version","INTEGER NOT NULL"],TS("created_at")],["UNIQUE(workflow_id, version)"]],
+["work","def",0,"버전에 속한 업무 단계. 담당 Agent 프로필 1개와 승인 게이트 여부.","사용자 확정",[PK,FK("version_id","workflow_version",false,C),FK("profile_id","agent_profile"),["position","INTEGER NOT NULL"],["name","TEXT NOT NULL"],["is_gate","INTEGER NOT NULL DEFAULT 0"]],["UNIQUE(version_id, position)"]],
+["session","rt",1,"Claude 세션. 프로세스와 별개이며 process_run이 여러 번 붙는다. id는 claude session_id(대화 계보 식별자, 컨텍스트 스냅샷 ID 아님).","lifecycle: 핵심, 분기, 비저장",[["id","TEXT PRIMARY KEY","claude session_id (--session-id)"],["work_state_id","TEXT REFERENCES work_state(id) ON DELETE CASCADE","소속 Work. NULL = 단독 세션","work_state"],["cwd","TEXT NOT NULL"],["model","TEXT","현재 모델. system/init의 model"],["forked_from_id","TEXT REFERENCES session(id) ON DELETE SET NULL","--fork-session 원본. 원본 삭제 시 NULL","session"],["forked_at_uuid","TEXT","resume_session_at 지점"],["persisted","INTEGER NOT NULL DEFAULT 1","0이면 재개 불가"],["launch_options","TEXT NOT NULL DEFAULT '{}'","재개 때 다시 넘길 플래그(JSON)"],TS("created_at"),["archived_at","TEXT"],["transcript_deleted_at","TEXT","보존 만료·수동 삭제"]]],
+["process_run","rt",2,"claude -p 프로세스 하나.","lifecycle: 실행(process_run), 상한, 중단",[PK,FK("session_id","session",false,C),["kind","TEXT NOT NULL CHECK(kind IN ('create','resume','fork'))"],["options","TEXT NOT NULL","이번 실행에 실제로 넘긴 플래그"],["pid","INTEGER"],TS("started_at"),["ended_at","TEXT"],["exit_code","INTEGER"],["result_subtype","TEXT","success, error_*, 없으면 NULL"],["cost_usd","REAL"]]],
+["workflow_execution","orc",1,"워크플로우 버전의 실행 1건. 마지막 Work가 done이면 done.","사용자 확정",[PK,FK("workflow_version_id","workflow_version"),["cwd","TEXT NOT NULL"],["status","TEXT NOT NULL CHECK(status IN ('pending','running','done','failed','stopped'))"],TS("created_at"),["ended_at","TEXT"]]],
+["work_state","orc",1,"실행 안의 Work 진행 상태. Agent 세션 1개를 가지며, 재시도는 같은 세션을 재개하고 attempt를 올린다.","사용자 확정",[PK,FK("execution_id","workflow_execution",false,C),FK("work_id","work"),["session_id","TEXT UNIQUE","ID 참조 (FK 없음, 런타임 컨텍스트). 시작 전 NULL, session 행이 없으면 삭제된 세션"],["status","TEXT NOT NULL CHECK(status IN ('pending','running','approval','done','failed','stopped'))"],["attempt","INTEGER NOT NULL DEFAULT 1"],TS("updated_at")],["UNIQUE(execution_id, work_id)"]],
+["task","orc",1,"Agent가 Work를 수행하며 나눈 일감. SubAgent에 할당한다. 전부 done이어야 Work 완료.","사용자 확정, 수집 방법 [미확인]",[PK,FK("work_state_id","work_state",false,C),["position","INTEGER NOT NULL"],["title","TEXT NOT NULL"],["status","TEXT NOT NULL CHECK(status IN ('pending','running','done','failed','stopped'))"],["subagent_id","TEXT","ID 참조 (FK 없음, 런타임 컨텍스트)"],TS("updated_at")],["UNIQUE(work_state_id, position)"]],
+["artifact","orc",1,"Work 산출물. 다음 Work 세션의 첫 프롬프트에 주입한다.","사용자 확정",[PK,FK("work_state_id","work_state",false,C),["attempt","INTEGER NOT NULL"],["body","TEXT NOT NULL"],TS("created_at")],["UNIQUE(work_state_id, attempt)"]],
+["approval","orc",1,"Work 게이트 승인 요청. 도구 권한은 tool_permission (확정).","lifecycle: 워크플로우 단계 게이트는 앱이 구현, 사용자 확정",[PK,FK("work_state_id","work_state",false,C),["attempt","INTEGER NOT NULL"],["decision","TEXT CHECK(decision IN ('approved','rejected'))","NULL = 대기"],["reason","TEXT","반려 사유. 재개할 때 지시로 전달"],TS("requested_at"),["decided_at","TEXT"]]],
+["turn","rt",2,"턴 1회: 입력 1건부터 result 1개까지. 모델, 토큰, 컨텍스트 크기, 비용.","stream-json result [실측]",[PK,FK("session_id","session",false,C),FK("process_run_id","process_run",false,C),["seq","INTEGER NOT NULL","세션 안 순번"],["model","TEXT NOT NULL"],["input_tokens","INTEGER NOT NULL DEFAULT 0","usage.input_tokens (캐시 제외)"],["cache_read_tokens","INTEGER NOT NULL DEFAULT 0"],["cache_creation_tokens","INTEGER NOT NULL DEFAULT 0"],["output_tokens","INTEGER NOT NULL DEFAULT 0"],["context_tokens","INTEGER","마지막 assistant usage의 input + cache read + cache creation"],["context_window","INTEGER","modelUsage.contextWindow"],["cost_usd","REAL","total_cost_usd - 같은 process_run의 직전 값"],["num_turns","INTEGER","result.num_turns"],["duration_ms","INTEGER"],TS("ended_at")],["UNIQUE(session_id, seq)"]],
+["subagent","rt",3,"서브에이전트. 별도 컨텍스트, 별도 agent_id.","공식문서 sub-agents, hooks",[["id","TEXT PRIMARY KEY","agent_id"],FK("session_id","session",false,C),FK("process_run_id","process_run"),["agent_type","TEXT"],["status","TEXT NOT NULL"],["transcript_path","TEXT"]]],
+["background_job","rt",3,"백그라운드 작업. 있으면 process_run 프로세스가 유지된다.","lifecycle: 백그라운드",[PK,FK("session_id","session",false,C),FK("process_run_id","process_run"),["command","TEXT NOT NULL"],["status","TEXT NOT NULL"],["output_ref","TEXT"]]],
+["tool_permission","rt",3,"도구 권한 요청. 워크플로우와 무관한 런타임 개념.","lifecycle: 권한 (--permission-prompt-tool), 사용자 확정",[PK,FK("session_id","session",false,C),FK("process_run_id","process_run"),["tool_name","TEXT NOT NULL"],["input","TEXT","JSON"],["decision","TEXT CHECK(decision IN ('approved','rejected'))","NULL = 대기"],TS("requested_at"),["decided_at","TEXT"]]],
+["compaction","rt",2,"압축 1회. 세션 ID는 유지된다.","lifecycle: 컨텍스트 압축 [실측]",[PK,FK("session_id","session",false,C),FK("process_run_id","process_run",true),["boundary_uuid","TEXT","compact_boundary uuid"],["trigger","TEXT NOT NULL CHECK(\"trigger\" IN ('manual','auto'))"],["pre_tokens","INTEGER"],["post_tokens","INTEGER"],["summary","TEXT","PostCompact compact_summary"],TS("created_at")]],
+["command","orc",2,"사용자 개입. 실행 중이면 stdin, 종료 후면 새 process_run.","lifecycle: 지시, 재시도",[PK,FK("session_id","session",false,C),["subagent_id","TEXT","ID 참조 (FK 없음, 런타임 컨텍스트)"],["job_id","TEXT","ID 참조 (FK 없음, 런타임 컨텍스트)"],["process_run_id","TEXT","ID 참조 (FK 없음, 런타임 컨텍스트)"],["kind","TEXT NOT NULL CHECK(kind IN ('instruct','interrupt','retry','restart','compact','fork'))"],["body","TEXT"],["delivery","TEXT CHECK(delivery IN ('stdin','new_run','signal'))"],TS("created_at"),["delivered_at","TEXT"]]],
+["event_log","log",2,"append-only 이벤트 로그. FK 없음: 세션을 삭제해도 남는다 (확정).","도메인 그래프",[["seq","INTEGER PRIMARY KEY AUTOINCREMENT"],["session_id","TEXT NOT NULL","ID 참조 (FK 없음, 기록 시점 값)"],["process_run_id","TEXT","ID 참조 (FK 없음, 기록 시점 값)"],["work_state_id","TEXT","ID 참조 (FK 없음, 기록 시점 값)"],["source","TEXT NOT NULL","system / user / hook"],["body","TEXT NOT NULL"],TS("at")]]
 ];
-const VIEW=`CREATE VIEW session_status AS
+const VIEW=`CREATE VIEW session_usage AS
+SELECT session_id, COUNT(*) AS turns, SUM(input_tokens) AS input_tokens, SUM(cache_read_tokens) AS cache_read_tokens,
+  SUM(cache_creation_tokens) AS cache_creation_tokens, SUM(output_tokens) AS output_tokens, SUM(cost_usd) AS cost_usd
+FROM turn GROUP BY session_id;
+
+CREATE VIEW session_status AS
 SELECT s.id AS session_id,
   CASE
     WHEN r.id IS NULL THEN 'new'
@@ -120,18 +160,26 @@ const ddl=T.map(t=>"CREATE TABLE "+t[0]+" (\n  "+[...t[5].map(c=>q(c[0])+" "+c[1
  +"\n\nCREATE INDEX process_run_session ON process_run(session_id, started_at);\nCREATE UNIQUE INDEX one_live_process_run ON process_run(session_id) WHERE ended_at IS NULL;\n\n"+VIEW;
 
 const ACT=[
-["세션 생성","session + process_run(create)","claude -p --session-id <uuid>"],
+["워크플로우 실행","workflow_execution + Work별 work_state(pending)","앱 전용"],
+["워크플로우 실행 삭제","workflow_execution 삭제 → work_state, session, turn 등 cascade","~/.claude 기록 파일은 남음 · 실행 중 프로세스는 앱이 먼저 중단"],
+["Work 시작","session(work_state_id) + process_run(create), work_state.session_id","claude -p --session-id <uuid> · 이전 artifact를 첫 프롬프트로"],
+["Task 분해·할당","task, task.subagent_id","수집 방법 [미확인]"],
+["Work 완료","artifact + work_state(done), 마지막이면 workflow_execution(done)","result success + Task 전부 done"],
 ["세션 조회","session_status (본문 저장 안 함)","실시간: stream-json 중계 · 과거: SDK get_session_messages() 등 [앱 방식 미실측]"],
 ["지시 (실행 중)","command(stdin)","--input-format stream-json"],
 ["지시 (종료 후)","command(new_run) + process_run(resume)","--resume <id> + launch_options"],
-["워크플로우 단계 편집","workflow_version(version+1) + step 복제·수정","앱 전용 · 진행 중 세션은 기존 버전 유지"],
-["지금 재시도","command(retry) + process_run + step_state(attempt+1)","--resume"],
+["Work 편집","workflow_version(version+1) + work 복제·수정","앱 전용 · 진행 중 실행은 기존 버전 유지"],
+["지금 재시도","command(retry) + process_run + work_state(attempt+1)","--resume"],
 ["중단","command(signal), process_run.ended_at","SIGINT / SIGTERM"],
 ["일시정지","별도 상태 없음 → 중단 후 재개","일시정지 기능 [미확인]"],
-["승인 / 거부","approval.decision","도구: --permission-prompt-tool · 게이트: 앱"],
+["게이트 승인 / 거부","approval.decision, 거부면 work_state(failed)","앱이 구현"],
+["도구 권한 승인 / 거부","tool_permission.decision","--permission-prompt-tool"],
 ["여기서 분기","새 session(forked_from_id) + process_run(fork)","--resume --fork-session"],
 ["압축","command(compact) → compaction","/compact, PostCompact hook"],
-["보관 / 삭제","session.archived_at / transcript_deleted_at","세션 하나만 삭제하는 방법 [미확인]"]
+["보관 / 삭제","session.archived_at, 삭제는 session 행 제거 (work_state.session_id 유지)","세션 하나만 삭제하는 방법 [미확인]"],
+["단독 세션 생성","session + process_run(create), work_state 없음","claude -p --session-id <uuid>"],
+["삭제된 세션의 Work 재시작","새 session + work_state.session_id 교체, attempt+1","산출물 + 실패·반려 사유를 첫 프롬프트로"],
+["턴 기록","turn","result 이벤트의 usage, total_cost_usd, modelUsage"],
 ];
 
 const $=i=>document.getElementById(i);

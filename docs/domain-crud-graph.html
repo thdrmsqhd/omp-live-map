@@ -78,7 +78,7 @@ tr.row.sel td{background:#1d3a52}
     <thead><tr><th>엔티티</th><th>그룹</th><th class="c">C 생성</th><th class="c">R 조회</th><th class="c">U 변경</th><th class="c">D 삭제</th><th>UI 없음(누락+신규)</th></tr></thead>
     <tbody id="tb"></tbody>
   </table>
-  <div class="note">근거: 확정 UI 목업 <code>docs/control-canvas-mockup.html</code>의 DOM·스크립트(버튼 id, data-act, 상수 정의). 목업 시나리오 값(세션 A/B 등)은 예시이며, 여기 분류는 UI에서 확인되는 동작 기준이다. "없음"은 목업에 해당 동작이 없다는 뜻이지 제품 요구가 없다는 뜻이 아니다. "신규"는 추가 요구한 CRUD(하네스·에이전트 프로필·워크플로우, 단계 편집은 워크플로우에 포함)이며, 관계는 하네스 1 : 에이전트 프로필 1 : 워크플로우 N.</div>
+  <div class="note">근거: 확정 UI 목업 <code>docs/control-canvas-mockup.html</code>의 DOM·스크립트(버튼 id, data-act, 상수 정의). 목업 시나리오 값(세션 A/B 등)은 예시이며, 여기 분류는 UI에서 확인되는 동작 기준이다. "없음"은 목업에 해당 동작이 없다는 뜻이지 제품 요구가 없다는 뜻이 아니다. "신규"는 추가 요구한 CRUD(하네스·에이전트 프로필·워크플로우, Work 편집은 워크플로우에 포함)이며, 관계는 하네스 1 : 에이전트 프로필 1 : Work N. 워크플로우는 서로 연결하지 않고, Work 1개는 Agent 세션 1개이며 Task로 나눠 서브에이전트에 할당한다.</div>
 </section>
 
 <script>
@@ -116,7 +116,7 @@ const NODES = [
       U: ['req', '신규 요구 · 확정 UI에 편집 화면 없음'],
       D: ['req', '신규 요구 · 확정 UI에 삭제 동작 없음']
     } },
-  { id: 'profile', name: '에이전트 프로필', g: 'agent', x: 340, y: -110, role: '워크플로우 N개',
+  { id: 'profile', name: '에이전트 프로필', g: 'agent', x: 340, y: -110, role: 'Work N개 담당',
     ops: {
       C: ['req', '신규 요구 · 확정 UI에 생성 화면 없음'],
       R: ['req', '신규 요구 · 확정 UI에 조회 화면 없음'],
@@ -130,41 +130,55 @@ const NODES = [
       U: ['ui', '줌(#zo/#zi), 전체 보기(#zf), 자동 배치(#al), 로그 고정(#pin), 카드 드래그'],
       D: ['na', '해당 없음']
     } },
-  { id: 'run', name: '실행 제어', g: 'run', x: 340, y: 60, role: '재생·진행 제어',
+  { id: 'run', name: '워크플로우 실행', g: 'run', x: 340, y: 60, role: 'Work N개 순서 진행',
     ops: {
-      C: ['ui', '실행 버튼 (#play) 으로 재생 시작'],
-      R: ['ui', '상단 진행 표시 (#stepv, 세션별 i/n)'],
-      U: ['ui', '일시정지 (#play 토글), 한 단계 (#step)'],
+      C: ['ui', '실행 버튼 (#play) 으로 시작 · 실행 대상은 SESSIONS 상수'],
+      R: ['ui', '레인 헤더 진행률 (.fprog), 상단 진행 표시 (#stepv)'],
+      U: ['ui', '일시정지 (#play 토글), 한 틱 (#step)'],
       D: ['part', '초기화 (#reset) 로 전체 상태만 리셋 · 개별 삭제 없음']
     } },
-  { id: 'wf', name: '워크플로우', g: 'wf', x: 650, y: 60, role: '단계 편집 포함 · 세션 1:1',
+  { id: 'wf', name: '워크플로우', g: 'wf', x: 650, y: -110, role: 'Work 순서 조립 · 서로 독립',
     ops: {
       C: ['req', '신규 요구 · 목업은 FRAMES 상수로 정의'],
       R: ['ui', '레인 헤더 워크플로우명 (.fwn)'],
-      U: ['req', '신규 요구 · 목업에 이름·단계 편집 UI 없음'],
+      U: ['req', '신규 요구 · 목업에 이름·Work 편집 UI 없음'],
       D: ['req', '신규 요구 · 목업에 삭제 UI 없음']
     } },
   { id: 'user', name: '사용자', g: 'actor', x: 30, y: 230, role: '사람', ops: null },
-  { id: 'sess', name: '세션', g: 'run', x: 340, y: 230, role: '워크플로우 1개 보유 · 대화',
+  { id: 'sess', name: '세션', g: 'run', x: 340, y: 230, role: 'Work Agent 또는 단독',
     ops: {
-      C: ['gap', 'UI 없음 · SESSIONS 상수로 정의 (레인 추가는 코드 수정)'],
-      R: ['ui', '세션 카드: 현재 단계, 상태 칩, 컨텍스트·비용, 메시지'],
-      U: ['ui', '지시 보내기 (#sdsend), 일시정지/재개, 지금 재시도, 승인/거부 (단계 경유)'],
-      D: ['gap', '종료·아카이브 UI 없음']
+      C: ['sys', 'Work 시작 시 자동 생성 (openSession) · 단독 세션은 SOLO 상수 (생성 UI 없음)'],
+      R: ['ui', '세션 카드: 현재 Work, 상태, 컨텍스트·비용 · 지난 세션은 Work 패널'],
+      U: ['ui', '지시 보내기 (#sdsend), 일시정지/재개, 지금 재시도 (같은 세션 재개)'],
+      D: ['ui', '세션 삭제 (Work·세션·단독 패널) · 미완료 Work는 새 세션으로 재시작 · 보관 UI 없음']
     } },
-  { id: 'step', name: '단계', g: 'wf', x: 650, y: 230, role: '워크플로우 단계 (노드)',
+  { id: 'work', name: 'Work', g: 'wf', x: 650, y: 60, role: 'Agent 1 · 세션 1',
     ops: {
-      C: ['req', '신규 요구 · 워크플로우 CRUD에 포함 (단계 추가) · 목업은 NODE_DEF 상수'],
-      R: ['ui', '단계 카드 (상태·종류), 로그 줄 클릭 시 이동'],
-      U: ['req', '신규 요구 · 워크플로우 CRUD에 포함 (단계 편집) · 목업에는 자동 상태 전이와 "지금 재시도"만 있음'],
-      D: ['req', '신규 요구 · 워크플로우 CRUD에 포함 (단계 제거)']
+      C: ['req', '신규 요구 · 워크플로우 CRUD에 포함 (Work 추가) · 목업은 NODE_DEF 상수'],
+      R: ['ui', 'Work 노드 (상태·프로필·Task 수), 누르면 Work 패널'],
+      U: ['req', '신규 요구 · Work 편집 UI 없음 · 목업에는 상태 전이와 재시도만 있음'],
+      D: ['req', '신규 요구 · 워크플로우 CRUD에 포함 (Work 제거)']
     } },
-  { id: 'art', name: '산출물 슬롯', g: 'wf', x: 960, y: 230, role: '단계 입출력 타입',
+  { id: 'task', name: 'Task', g: 'exec', x: 650, y: 230, role: 'Agent가 분해한 일감',
     ops: {
-      C: ['part', '단계 완료 시 out 타입으로만 표시 · 실제 산출물 미모델'],
-      R: ['ui', '노드 in/out 슬롯 라벨과 색 범례'],
+      C: ['sys', 'Agent가 분해 (목업은 TASKS 상수) · 실제 수집 방법 미확인'],
+      R: ['ui', '세션·Work 패널의 Task 목록, 노드의 Task n/m'],
+      U: ['sys', '서브에이전트·Work 진행에 따라 상태 변경 · 전부 완료해야 Work 완료'],
+      D: ['gap', '제거 UI 없음']
+    } },
+  { id: 'art', name: '산출물', g: 'wf', x: 960, y: 60, role: '다음 Work 세션에 주입',
+    ops: {
+      C: ['sys', 'Work 완료·승인 요청 시 생성 (목업은 ARTI 상수)'],
+      R: ['ui', 'Work 패널 산출물, 다음 세션의 첫 메시지'],
       U: ['gap', '없음'],
       D: ['gap', '없음']
+    } },
+  { id: 'turn', name: '턴', g: 'obs', x: 650, y: 400, role: '모델·토큰·비용',
+    ops: {
+      C: ['sys', '입력 1건 → result 1개마다 기록 (목업은 틱마다 가상 값)'],
+      R: ['ui', '세션 카드 하단 모델·턴, 패널의 모델·컨텍스트·토큰·턴 비용'],
+      U: ['na', '해당 없음 (기록 불변)'],
+      D: ['gap', '개별 삭제 없음']
     } },
   { id: 'ctl', name: '개입·지시', g: 'ctl', x: 30, y: 400, role: '사용자가 내리는 명령',
     ops: {
@@ -173,14 +187,14 @@ const NODES = [
       U: ['gap', '보낸 지시 수정 없음 (기록 불변)'],
       D: ['gap', '지시 철회·취소 없음']
     } },
-  { id: 'appr', name: '승인 요청', g: 'ctl', x: 960, y: 400, role: '단계 승인 게이트',
+  { id: 'appr', name: '승인 요청', g: 'ctl', x: 960, y: 230, role: 'Work 승인 게이트',
     ops: {
-      C: ['sys', '게이트 단계(배포 승인 d5)가 approval 상태 진입 시 자동 생성'],
-      R: ['ui', '상단 "승인 대기 N" 칩, 단계 노드 버튼'],
-      U: ['ui', '승인 / 거부 → 단계 완료 또는 중단 (resolve)'],
+      C: ['sys', '게이트 Work(배포 승인 d5)가 approval 상태 진입 시 자동 생성'],
+      R: ['ui', '상단 "승인 대기 N" 칩, Work 노드 버튼, Work·세션 패널'],
+      U: ['ui', '승인 / 거부 → Work 완료 또는 반려 (resolve) · 반려는 같은 세션에서 재시도'],
       D: ['gap', '만료·취소 없음']
     } },
-  { id: 'sa', name: '서브에이전트', g: 'exec', x: 340, y: 570, role: '세션 소속 · 병렬 작업',
+  { id: 'sa', name: '서브에이전트', g: 'exec', x: 340, y: 570, role: 'Task 할당 · 병렬 작업',
     ops: {
       C: ['sys', '세션 스크립트가 시작 (ITEM_DEF) · UI 생성 없음'],
       R: ['ui', '카드: 최근 도구 호출 3건·결과, 패널 전체 출력'],
@@ -203,8 +217,8 @@ const NODES = [
     } },
   { id: 'log', name: '이벤트 로그', g: 'obs', x: 960, y: 570, role: '실행 기록 (append-only)',
     ops: {
-      C: ['sys', '단계·개입 발생 시 자동 기록 (log)'],
-      R: ['ui', '로그 패널 (최신 위), 줄 클릭 시 단계 이동, 로그 고정'],
+      C: ['sys', 'Work 진행·개입 발생 시 자동 기록 (log)'],
+      R: ['ui', '로그 패널 (최신 위), 줄 클릭 시 Work 이동, 로그 고정'],
       U: ['gap', '없음 · append-only 의도면 정상, 확인 필요'],
       D: ['part', '초기화 시 전체 삭제만']
     } }
@@ -214,21 +228,25 @@ const BY = Object.fromEntries(NODES.map(n => [n.id, n]));
 /* ---------- 관계 ---------- */
 const EDGES = [
   { a: 'harness', b: 'profile', fa: 'r', tb: 'l', label: '1 : 1' },
-  { a: 'profile', b: 'wf', fa: 'r', tb: 't', label: '1 : N' },
-  { a: 'user', b: 'run',  fa: 'r', tb: 'l', label: '실행·한 단계·일시정지' },
+  { a: 'profile', b: 'work', fa: 'r', tb: 'l', label: '담당 1:N' },
+  { a: 'wf',   b: 'work', fa: 'b', tb: 't', label: '순서 1:N' },
+  { a: 'run',  b: 'wf',   fa: 't', tb: 'l', label: '정의를 실행', lx: 575, ly: -20 },
+  { a: 'user', b: 'run',  fa: 'r', tb: 'l', label: '실행·한 틱·일시정지' },
   { a: 'user', b: 'ui',   fa: 't', tb: 'b', label: '줌·배치·추적' },
   { a: 'user', b: 'ctl',  fa: 'b', tb: 't', label: '지시·승인·중단' },
   { a: 'ctl',  b: 'sess', fa: 'r', tb: 'l', label: '지시·일시정지·재시도' },
-  { a: 'ctl',  b: 'appr', fa: 'r', tb: 'l', label: '승인·거부 (U)', lx: 300, ly: 460 },
-  { a: 'run',  b: 'sess', fa: 'b', tb: 't', label: '단계 진행 구동' },
-  { a: 'sess', b: 'wf',   fa: 'r', tb: 'l', label: '1:1 실행' },
-  { a: 'wf',   b: 'step', fa: 'b', tb: 't', label: '포함 1:N' },
-  { a: 'sess', b: 'step', fa: 'r', tb: 'l', label: '현재 단계 매달림', dash: true },
-  { a: 'step', b: 'art',  fa: 'r', tb: 'l', label: 'out → in 슬롯' },
-  { a: 'step', b: 'appr', fa: 'b', tb: 'l', label: '승인 게이트' },
+  { a: 'ctl',  b: 'appr', fa: 'r', tb: 'l', label: '승인·거부 (U)', lx: 590, ly: 460 },
+  { a: 'run',  b: 'work', fa: 'r', tb: 'l', label: '진행 상태' },
+  { a: 'work', b: 'sess', fa: 'b', tb: 'r', label: 'Agent 세션 1:1' },
+  { a: 'work', b: 'task', fa: 'b', tb: 't', label: '분해 1:N' },
+  { a: 'work', b: 'art',  fa: 'r', tb: 'l', label: '산출' },
+  { a: 'art',  b: 'sess', fa: 'b', tb: 't', label: '다음 세션에 주입', dash: true, lx: 880, ly: 195 },
+  { a: 'work', b: 'appr', fa: 'r', tb: 'l', label: '승인 게이트' },
   { a: 'appr', b: 'log',  fa: 'b', tb: 't', label: '기록' },
-  { a: 'sess', b: 'sa',   fa: 'b', tb: 't', label: 'spawn 1:N', dash: true, ly: 540 },
+  { a: 'task', b: 'sa',   fa: 'b', tb: 't', label: '할당', dash: true },
+  { a: 'sess', b: 'sa',   fa: 'b', tb: 't', label: 'spawn 1:N', dash: true, ly: 480 },
   { a: 'sess', b: 'bg',   fa: 'b', tb: 't', label: 'spawn 1:N', dash: true, lx: 715, ly: 535 },
+  { a: 'sess', b: 'turn', fa: 'r', tb: 'l', label: '턴 1:N', lx: 610, ly: 385 },
   { a: 'ctl',  b: 'msg',  fa: 'b', tb: 't', label: '지시 → 대화 줄' }
 ];
 
