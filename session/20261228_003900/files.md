@@ -1,4 +1,5 @@
 # Files
+- `apps/api/src/canvas/canvas.controller.ts`, `apps/api/src/workflow/orchestrator.ts` — 실행 중 지시의 상태 분기 점검
 - `apps/web/src/AgentBoard.tsx`, `Monitor.tsx`, `monitor.css` — 동시 실행 관제, SVG 노드와 상태에 따른 움직임
 - `apps/web/src/demo.ts`, `apps/web/test/monitor.test.js` — 실제 작업과 분리한 시연과 상태 검사
 - `apps/api/src/claude/session-projector.ts` — 메인 대화와 하위 작업 활동의 출처 확인
