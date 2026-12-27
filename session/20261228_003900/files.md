@@ -1,4 +1,6 @@
 # Files
+- `apps/web/src/AgentBoard.tsx`, `Monitor.tsx`, `monitor.css` — 동시 실행 관제, SVG 노드와 상태에 따른 움직임
+- `apps/web/src/demo.ts`, `apps/web/test/monitor.test.js` — 실제 작업과 분리한 시연과 상태 검사
 - `apps/api/src/claude/session-projector.ts` — 메인 대화와 하위 작업 활동의 출처 확인
 
 - `apps/web/src/Overview.tsx`, `App.tsx`, `Side.tsx`, `styles.css` — 현황 목록, 첫 화면과 템플릿 연동
