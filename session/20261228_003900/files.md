@@ -1,4 +1,5 @@
 # Files
+- `apps/web/src/Monitor.tsx`, `monitor.css` — 기존 고정 크기 SVG와 텍스트 잘림 점검
 - `apps/web/src/Prompt.tsx`, `AgentBoard.tsx`, `status.ts` — 대상 선택, 초안, 현재 단계 재확인
 - `apps/web/test/monitor.test.js`, `apps/api/test/orchestrator.spec.ts` — 대상 분리와 단계 전환 검사
 - `apps/api/src/canvas/canvas.controller.ts`, `apps/api/src/workflow/orchestrator.ts` — 실행 중 지시의 상태 분기 점검
