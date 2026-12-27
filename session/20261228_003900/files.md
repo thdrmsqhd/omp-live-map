@@ -1,4 +1,5 @@
 # Files
+- `apps/api/src/claude/session-projector.ts` — 메인 대화와 하위 작업 활동의 출처 확인
 
 - `apps/web/src/Overview.tsx`, `App.tsx`, `Side.tsx`, `styles.css` — 현황 목록, 첫 화면과 템플릿 연동
 - `apps/web/src/status.ts`, `state.ts`, `apps/web/test/status.test.js` — 상태 판정을 데이터 수신부에서 분리하고 집계와 요약을 검사
