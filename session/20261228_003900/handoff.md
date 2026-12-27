@@ -1,0 +1,24 @@
+# Handoff
+
+## Next Actions
+- 진행 중인 UI 개선 검증. 워크플로우 생성이나 실행 없이 화면을 시험한다.
+- 사용자 확인 대기: 아래 "구현하면서 정한 기본값"이 맞는지. 커밋·푸시는 요청받으면 한다(현재 미커밋).
+- 후보(사용자 결정 필요): 변경 diff를 카드에서 보기, OMP·Codex 세션도 실행·관제, 워크플로우별 git worktree 격리, 세션 분기.
+
+## Resume From Here
+브랜치 `feat/control-canvas`(`redesign/from-scratch`에서 분기, 별도 worktree). 관제 캔버스가 실제 `claude` CLI로 동작한다.
+켜기 `pnpm canvas`(7900), 끄기 `pnpm canvas:stop`. 구조와 API는 `README.md`, CLI 실측은 `docs/session-lifecycle.md`의 "추가 실측".
+
+## 구현하면서 정한 기본값 (사용자 확인 전)
+- 엔진은 Claude Code만. 권한 기본 `bypassPermissions`(하네스 결정 D2), 개인 설정 사용이 기본(하네스에서 끌 수 있음).
+- 에이전트 질문은 별도 표 없이 `tool_permission`에 저장하고 `response`에 답을 둔다.
+- Task·산출물은 앱이 주는 MCP 도구 `set_tasks`, `submit_artifact`로 받는다. 사용자가 중단한 Task는 `stopped`로 두고 완료를 막지 않는다.
+- 추가한 열: `work.key/instruction/verify_command/max_attempts`, `workflow.cwd/goal`, `workflow_execution.goal`, `work_state.note`, `tool_permission.response`, `event_log.level`.
+- 레인 위치는 브라우저 localStorage에만 둔다.
+
+## Watch Outs
+- `claude`의 `result` 하나로 Work 완료를 판단하지 말 것. 백그라운드가 끝나면 CLI가 새 턴을 연다.
+- 재개한 세션의 `total_cost_usd`는 세션 누적값이다.
+- 서버를 에이전트 세션 안에서 띄우면 `CLAUDE_CODE_*` 환경 변수가 넘어온다. `claude-launcher.ts`가 걸러 낸다.
+- Git Bash `curl -d`의 한글은 깨진다. UTF-8 파일로 보낼 것.
+- 테스트는 두 묶음으로 나눠 돌린다(전부 동시에 돌리면 이 PC에서 1분을 넘는다).
