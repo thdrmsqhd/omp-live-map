@@ -1,6 +1,8 @@
 # Files
 
-- `apps/web/src/App.tsx`, `state.ts`, `Side.tsx`, `styles.css` — 실행 집계 및 첫 화면 점검
+- `apps/web/src/Overview.tsx`, `App.tsx`, `Side.tsx`, `styles.css` — 현황 목록, 첫 화면과 템플릿 연동
+- `apps/web/src/status.ts`, `state.ts`, `apps/web/test/status.test.js` — 상태 판정을 데이터 수신부에서 분리하고 집계와 요약을 검사
+- `README.md` — 현황 목록과 캔버스 조작 안내
 
 - `apps/api/src/claude/` — 프로세스 실행, 이벤트 해석, 세션·턴 저장
 - `apps/api/src/workflow/orchestrator.ts` — Work 상태 전이의 유일한 자리
