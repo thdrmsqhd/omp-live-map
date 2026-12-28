@@ -1,4 +1,7 @@
 # Files
+- `apps/api/src/claude/file-log.ts`, `session-projector.ts`, `runtime.ts` — 파일 변경 기록, 확인 모드, 거부 이유
+- `apps/api/src/database/migrations.ts`, `apps/api/src/workflow/workflow.service.ts`, `apps/api/src/canvas/` — `confirm_edits`, `PUT workflows/:id/confirm`, `GET sessions/:id/files`
+- `apps/web/src/Files.tsx`, `cards.tsx` — 작업 폴더, 변경 파일, diff, 허용·거부
 - `apps/web/src/Monitor.tsx`, `monitor.css` — 워크플로우별 메인과 하위 작업을 반응형 HTML로 연결
 - `scripts/canvas-tailnet.mjs`, `README.md` — 개인 계정 전용 화면 진입, HTTPS 인증과 재시작 방법
 - `apps/web/src/Prompt.tsx`, `AgentBoard.tsx`, `status.ts` — 대상 선택, 초안, 현재 단계 재확인
